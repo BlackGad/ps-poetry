@@ -9,7 +9,9 @@ import win32console
 import win32event
 import win32process
 
-from ._process_group import GRACE_SECONDS, ProcessGroup
+from ..._definition import ServiceError
+from ._process_group import ProcessGroup
+from ._stop_request import GRACE_SECONDS, StopRequest
 
 MAX_SHORT_RUNS = 5
 SHORT_RUN_SECONDS = 60
@@ -20,17 +22,32 @@ class Supervisor:
     def __init__(self, command: list[str]) -> None:
         self._command = command
 
+    def supervise(self, name: str) -> int:
+        group = ProcessGroup(name)
+        try:
+            # Publish the stop event before the supervisor joins the job.
+            with closing(StopRequest(group.identity).create()) as event:
+                job = group.join()
+                stop = int(event)
+                result = self.run(stop)
+                if StopRequest.wait(stop):
+                    # End any remaining children and give Task Scheduler a successful exit.
+                    group.finish(job)
+                return result
+        except pywintypes.error as error:
+            raise ServiceError._with_code("Windows", "join", name, error.winerror) from error
+
     def run(self, stop: int) -> int:
         # Task Scheduler retries failed launches. The supervisor restarts a crashed program.
         short_runs = 0
-        while win32event.WaitForSingleObject(stop, 0) == win32event.WAIT_TIMEOUT:
+        while not StopRequest.wait(stop):
             started = monotonic()
             if self._run_once(stop) == 0:
                 return 0
             short_runs = short_runs + 1 if monotonic() - started < SHORT_RUN_SECONDS else 0
             if short_runs == MAX_SHORT_RUNS:
                 return 1
-            if win32event.WaitForSingleObject(stop, RESTART_SECONDS * 1000) == win32event.WAIT_OBJECT_0:
+            if StopRequest.wait(stop, RESTART_SECONDS * 1000):
                 return 0
         return 0
 
@@ -48,7 +65,7 @@ class Supervisor:
         )
         with closing(cast(pywintypes.HANDLEType, process)):
             cast(pywintypes.HANDLEType, thread).Close()
-            if win32event.WaitForMultipleObjects([stop, process], False, win32event.INFINITE) == win32event.WAIT_OBJECT_0:
+            if StopRequest.wait_with_process(stop, process):
                 self._ask_to_exit(process, pid)
                 return 0
             return win32process.GetExitCodeProcess(process)
@@ -69,4 +86,4 @@ class Supervisor:
 
 
 if __name__ == "__main__":
-    raise SystemExit(ProcessGroup(sys.argv[1]).supervise(Supervisor(sys.argv[2:]).run))
+    raise SystemExit(Supervisor(sys.argv[2:]).supervise(sys.argv[1]))
