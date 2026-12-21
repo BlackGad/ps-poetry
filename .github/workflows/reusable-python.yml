@@ -12,6 +12,11 @@ on:
         type: string
         default: '3.13'
         description: 'Python version to set up'
+      os:
+        required: false
+        type: string
+        default: ubuntu-latest
+        description: 'Runner operating system'
       publish:
         required: false
         type: boolean
@@ -30,7 +35,7 @@ on:
 jobs:
   python:
     name: Python
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.os }}
     env:
       POETRY_VERSION: "2.3.2"
       LOCK_PATH: ${{ format('{0}/poetry.lock', inputs.working_directory) }}
@@ -93,7 +98,7 @@ jobs:
       - name: Publish Test Results
         uses: dorny/test-reporter@v3
         with:
-          name: Test Results (py${{ inputs.python_version }})
+          name: Test Results (${{ inputs.os }}, py${{ inputs.python_version }})
           path: '${{ inputs.working_directory }}/report.xml'
           reporter: java-junit
 

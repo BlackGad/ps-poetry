@@ -54,6 +54,7 @@ pyright = "^1.1.408"
 ps-dependency-injection     = { path = "libraries/di", develop = true }
 ps-version                  = { path = "libraries/version", develop = true }
 ps-token-expressions        = { path = "libraries/token_expressions", develop = true }
+ps-service                  = { path = "libraries/service", develop = true }
 ps-plugin-sdk               = { path = "sdk", develop = true }
 ps-plugin-core              = { path = "plugin", develop = true }
 ps-plugin-module-check      = { path = "modules/check", develop = true }

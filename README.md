@@ -12,8 +12,9 @@
 | ps-dependency-injection | [![PyPI](https://img.shields.io/pypi/v/ps-dependency-injection)](https://pypi.org/project/ps-dependency-injection/) |
 | ps-version | [![PyPI](https://img.shields.io/pypi/v/ps-version)](https://pypi.org/project/ps-version/) |
 | ps-token-expressions | [![PyPI](https://img.shields.io/pypi/v/ps-token-expressions)](https://pypi.org/project/ps-token-expressions/) |
+| ps-service | [![PyPI](https://img.shields.io/pypi/v/ps-service)](https://pypi.org/project/ps-service/) |
 
-This repository contains the `ps-poetry` Poetry plugin and its ecosystem. The plugin extends Poetry with a modular architecture: a lightweight core host discovers and loads independently packaged modules at runtime, dispatching lifecycle events to each active module. Two modules are provided — `check` and `delivery` — and three support libraries are available for use by modules and other consumers.
+This repository contains the `ps-poetry` Poetry plugin and its ecosystem. The plugin extends Poetry with a modular architecture: a lightweight core host discovers and loads independently packaged modules at runtime, dispatching lifecycle events to each active module. The `check` and `delivery` modules are provided, and support libraries are available for use by modules and other consumers.
 
 # Plugin
 
@@ -54,6 +55,12 @@ The `ps-plugin-module-delivery` module automates building and publishing package
 `ps-token-expressions` is a token-based string templating and expression evaluation library. It resolves `{key:arg}` tokens against dict, function, list, or object resolvers, supports conditional matching with logical and comparison operators, and provides fallback values for unresolved tokens. The delivery module uses `ps-token-expressions` to evaluate configurable version and path expressions.
 
 [View ps-token-expressions documentation](https://github.com/BlackGad/ps-poetry/blob/main/libraries/token_expressions/README.md)
+
+## ps-service
+
+`ps-service` keeps a program running in the background for the current user without administrator rights. It provides a `Service` class that starts the program at login, restarts it after a crash, and stops, updates, or removes it through Task Scheduler on Windows, launchd on macOS, and systemd on Linux.
+
+[View ps-service documentation](https://github.com/BlackGad/ps-poetry/blob/main/libraries/service/README.md)
 
 # SDK
 
