@@ -70,6 +70,10 @@ class _Registrations:
                 insert_pos = i + 1
             self._registrations.insert(insert_pos, registration)
 
+    def first(self) -> _Registration:
+        with self._lock_registrations_access:
+            return self._registrations[0]
+
     def all(self) -> List[_Registration]:
         with self._lock_registrations_access:
             return list(self._registrations)

@@ -91,11 +91,11 @@ class DI:
         return Binding(self, resolved_cls, lifetime=lifetime, priority=priority)
 
     def resolve(self, key: Type[T] | str) -> Optional[T]:
-        registrations = self._find_registrations(self._resolve_type(key))
-        return registrations[0].resolve(self) if registrations else None
+        registration = self._find_first(self._resolve_type(key))
+        return registration.resolve(self) if registration else None
 
     def resolve_many(self, key: Type[T] | str) -> List[T]:
-        return [registration.resolve(self) for registration in self._find_registrations(self._resolve_type(key))]
+        return [registration.resolve(self) for registration in self._find_all(self._resolve_type(key))]
 
     @overload
     def require(self, key: Type[T]) -> T: ...
@@ -144,7 +144,12 @@ class DI:
             registrations = self._registry.setdefault(cls, _Registrations())
         registrations.add_registration(registration)
 
-    def _find_registrations(self, cls: Type[T]) -> List[_Registration[T]]:
+    def _find_first(self, cls: Type[T]) -> Optional[_Registration[T]]:
+        with self._lock_registry_access:
+            registrations = self._registry.get(cls)
+        return registrations.first() if registrations is not None else None
+
+    def _find_all(self, cls: Type[T]) -> List[_Registration[T]]:
         with self._lock_registry_access:
             registrations = self._registry.get(cls)
         return registrations.all() if registrations is not None else []
@@ -218,7 +223,7 @@ class DI:
 
         signature = get_args(annotation)
         result: Any = signature[1] if signature and signature[0] == [] else None
-        if self._find_registrations(result):
+        if self._find_first(result):
             def create() -> Any:
                 instance = self.resolve(result)
                 if instance is None:
@@ -269,8 +274,11 @@ class _ScopedDI(DI):
         super().__init__()
         self._parent = parent
 
-    def _find_registrations(self, cls: Type[T]) -> List[_Registration[T]]:
-        return super()._find_registrations(cls) + self._parent._find_registrations(cls)
+    def _find_first(self, cls: Type[T]) -> Optional[_Registration[T]]:
+        return super()._find_first(cls) or self._parent._find_first(cls)
+
+    def _find_all(self, cls: Type[T]) -> List[_Registration[T]]:
+        return super()._find_all(cls) + self._parent._find_all(cls)
 
     def _resolve_type(self, key: Type[T] | str) -> Type[T]:
         if isinstance(key, str):
