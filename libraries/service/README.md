@@ -49,7 +49,7 @@ An invalid name or command raises `ValueError`. On Windows, this includes a comm
 
 `register()` can be called repeatedly. It creates a missing entry, replaces an entry that differs from the current definition, and starts the program if it is not running. It returns `True` when the entry was created or replaced, and `False` when it was already current.
 
-`unregister()` stops the program and removes the entry. It returns `False` when there was nothing to remove.
+`unregister()` stops the program and removes the entry. It returns `False` when there was no entry. A program that still runs after its entry was deleted by hand is stopped too.
 
 All methods raise `ServiceError` when the system tool is unavailable or refuses the request. When a first registration fails, the library tries to remove the incomplete entry.
 
@@ -91,6 +91,6 @@ A program that exits with a code other than 0 is restarted. The delay and the li
 
 The following conditions apply:
 
-* **Windows** — The program runs without a console window, on battery power, and without a time limit. A small Python process watches it, so the Python environment that called `register()` must stay in place and must contain `ps-service`. After a crash, processes that the program had started keep running until the next stop.
+* **Windows** — The program runs without a console window, on battery power, and without a time limit. A small Python process watches it, so the Python environment that called `register()` must stay in place and must contain `ps-service`. After a crash, processes that the program had started can keep running until the service stops. Apart from a disabled task, changes made by hand in Task Scheduler are not detected.
 * **macOS** — Registration requires a desktop login session. A plain SSH session is not sufficient.
 * **Linux** — All methods require a systemd user session and systemd 242 or later. The program ends after the last session of the user closes and starts at the next first login. With lingering enabled for that user, it starts with the computer and keeps running.

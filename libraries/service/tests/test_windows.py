@@ -24,7 +24,7 @@ def tool(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 @pytest.fixture
 def backend(tmp_path: Path, tool: MagicMock) -> TaskSchedulerBackend:
     (tmp_path / "pythonw.exe").touch()
-    return TaskSchedulerBackend(ServiceDefinition("my-app", ["C:\\app & co\\app.exe", "two words"], "My <app>"), tmp_path / "python.exe", tool)
+    return TaskSchedulerBackend(ServiceDefinition("my-app", ["C:\\app & co\\app.exe", "two words"], "My <app> __DIGEST__"), tmp_path / "python.exe", tool)
 
 
 def script(tool: MagicMock, index: int) -> str:
@@ -57,8 +57,8 @@ def test_install_stops_registers_and_starts(tool: MagicMock, backend: TaskSchedu
     assert task.findtext(".//t:Arguments", None, space) == '-m ps.service._supervisor my-app "C:\\app & co\\app.exe" "two words"'
     description = task.findtext(".//t:Description", "", space)
     backend.status()
-    assert description.startswith("My <app> (")
-    assert description.removeprefix("My <app> ") in script(tool, 3)
+    assert description.startswith("My <app> __DIGEST__ (")
+    assert description.removeprefix("My <app> __DIGEST__ ") in script(tool, 3)
 
 
 @pytest.mark.parametrize("argument", ["%TEMP%", "$(Arg0)"])

@@ -89,9 +89,16 @@ def test_real_service_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         assert changed.register() is True
         wait_until(lambda: len(started(log)) == 4, "a changed command replaces the running one")
 
+        if sys.platform != "win32":
+            entries = [*Path.home().glob(f"Library/LaunchAgents/{name}.plist"), *Path.home().glob(f".config/systemd/user/{name}.service")]
+            assert len(entries) == 1
+            entries[0].unlink()
+            assert changed.status() is ServiceStatus.NOT_REGISTERED
         changed.stop()
         assert is_silent(beat), "replacing and stopping leave no program behind"
     finally:
-        service.unregister()
+        changed.unregister()
     assert service.status() is ServiceStatus.NOT_REGISTERED
     assert service.unregister() is False
+    if sys.platform != "win32":
+        assert not [path for path in (Path.home() / ".config/systemd/user/default.target.wants").glob("*") if path.name.startswith(name)]

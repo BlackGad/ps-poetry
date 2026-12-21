@@ -39,14 +39,13 @@ class Service:
         return True
 
     def stop(self) -> None:
-        if self.status() is not ServiceStatus.NOT_REGISTERED:
-            self._backend.stop()
+        self._backend.stop()
 
     def unregister(self) -> bool:
-        if self.status() is ServiceStatus.NOT_REGISTERED:
-            return False
+        registered = self.status() is not ServiceStatus.NOT_REGISTERED
+        # The program can still run after its entry was deleted by hand.
         self._backend.remove()
-        return True
+        return registered
 
 
 def _create_backend(definition: ServiceDefinition) -> SystemdBackend | LaunchdBackend | TaskSchedulerBackend:

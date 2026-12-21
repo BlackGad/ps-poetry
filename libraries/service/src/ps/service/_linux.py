@@ -2,7 +2,9 @@ import json
 from pathlib import Path
 
 from ._definition import ServiceDefinition, ServiceError, ServiceStatus
-from ._tool import Tool, replace_file, run_tool
+from ._tool import Tool, remove_file, replace_file, run_tool
+
+UNIT_NOT_LOADED = 5
 
 
 class SystemdBackend:
@@ -21,27 +23,29 @@ class SystemdBackend:
         return ServiceStatus.OUTDATED
 
     def install(self) -> None:
+        self.stop()
         replace_file(self._path, self._unit())
-        self._require("daemon-reload")
         self._require("enable", self._path.name)
-        self._start("restart")
+        self.start()
 
     def start(self) -> None:
-        self._start("start")
-
-    def stop(self) -> None:
-        self._require("stop", self._path.name)
-
-    def remove(self) -> None:
-        self._require("disable", "--now", self._path.name)
-        self._path.unlink(missing_ok=True)
+        # Without a reload, systemd can start the definition it read before the file changed.
         self._require("daemon-reload")
-        self._call("reset-failed", self._path.name)
-
-    def _start(self, action: str) -> None:
         # Clears the start limit after repeated crashes. It fails harmlessly for a unit that never ran.
         self._call("reset-failed", self._path.name)
-        self._require(action, self._path.name)
+        self._require("start", self._path.name)
+
+    def stop(self) -> None:
+        if self._call("stop", self._path.name) not in (0, UNIT_NOT_LOADED):
+            raise ServiceError(f"systemd could not stop {self._definition.name}")
+
+    def remove(self) -> None:
+        self.stop()
+        # "systemctl disable" needs the unit file, which can already be gone. This link is all that "enable" made.
+        remove_file(self._path.parent / "default.target.wants" / self._path.name)
+        remove_file(self._path)
+        self._require("daemon-reload")
+        self._call("reset-failed", self._path.name)
 
     def _call(self, *args: str) -> int:
         return self._tool(["systemctl", "--user", *args], "")

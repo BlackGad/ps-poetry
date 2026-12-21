@@ -2,7 +2,7 @@ import plistlib
 from pathlib import Path
 
 from ._definition import ServiceDefinition, ServiceError, ServiceStatus
-from ._tool import Tool, replace_file, run_tool
+from ._tool import Tool, remove_file, replace_file, run_tool
 
 SERVICE_NOT_FOUND = 113
 
@@ -41,7 +41,7 @@ class LaunchdBackend:
 
     def remove(self) -> None:
         self.stop()
-        self._path.unlink(missing_ok=True)
+        remove_file(self._path)
 
     def _load(self) -> None:
         self._require("enable", self._target)

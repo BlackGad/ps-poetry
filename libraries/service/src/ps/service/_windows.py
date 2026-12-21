@@ -81,7 +81,7 @@ class TaskSchedulerBackend:
         if not self._python.is_file():
             raise ServiceError("Services need pythonw.exe beside the Python program")
         self.stop()
-        xml = self._xml().replace("__DIGEST__", self._digest(), 1)
+        xml = self._xml(self._digest())
         self._check(self._call(REGISTER, base64.b64encode(xml.encode()).decode("ascii")), "register")
         self.start()
 
@@ -118,12 +118,12 @@ class TaskSchedulerBackend:
             raise ServiceError(f"Task Scheduler could not {action} {self._definition.name} (0x{code & 0xFFFFFFFF:08X})")
 
     def _digest(self) -> str:
-        return sha256(self._xml().encode()).hexdigest()[:12]
+        return sha256(self._xml("").encode()).hexdigest()[:12]
 
-    def _xml(self) -> str:
+    def _xml(self, digest: str) -> str:
         arguments = subprocess.list2cmdline([*self._supervisor, *self._definition.command])
         return f"""<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo><Description>{escape(self._definition.description)} (__DIGEST__)</Description></RegistrationInfo>
+  <RegistrationInfo><Description>{escape(self._definition.description)} ({digest})</Description></RegistrationInfo>
   <Triggers><LogonTrigger><UserId>__SID__</UserId></LogonTrigger></Triggers>
   <Principals><Principal id="Owner">
     <UserId>__SID__</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>

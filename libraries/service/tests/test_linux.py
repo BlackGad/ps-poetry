@@ -28,7 +28,7 @@ def test_install_writes_enables_and_starts(tmp_path: Path, tool: MagicMock, back
     unit = (tmp_path / "systemd" / "user" / "my-app.service").read_text(encoding="utf-8")
     assert 'ExecStart=:"/opt/my app/python" "100%%" "$HOME"\n' in unit
     assert "Restart=on-failure\n" in unit
-    assert actions(tool) == ["show", "daemon-reload", "enable", "reset-failed", "restart"]
+    assert actions(tool) == ["show", "stop", "enable", "daemon-reload", "reset-failed", "start"]
     assert backend.status() is ServiceStatus.REGISTERED
 
 
@@ -58,8 +58,27 @@ def test_stop_keeps_unit_and_remove_deletes_it(tool: MagicMock, backend: Systemd
     assert backend.status() is ServiceStatus.REGISTERED
     tool.reset_mock()
     backend.remove()
-    assert actions(tool) == ["disable", "daemon-reload", "reset-failed"]
+    assert actions(tool) == ["stop", "daemon-reload", "reset-failed"]
     assert backend.status() is ServiceStatus.NOT_REGISTERED
+
+
+def test_stop_accepts_a_unit_that_is_not_loaded(tool: MagicMock, backend: SystemdBackend) -> None:
+    tool.return_value = 5
+    backend.stop()
+
+
+def test_interrupted_replacement_runs_the_new_command_on_retry(tmp_path: Path, tool: MagicMock, backend: SystemdBackend) -> None:
+    backend.install()
+    changed = SystemdBackend(ServiceDefinition("my-app", ["/opt/other"], "My app"), tmp_path, tool)
+    tool.side_effect = lambda args, _: int(args[2] == "daemon-reload")
+    tool.reset_mock()
+    with pytest.raises(ServiceError, match="daemon-reload"):
+        changed.install()
+    assert actions(tool)[0] == "stop"
+    tool.side_effect = None
+    tool.reset_mock()
+    changed.start()
+    assert actions(tool) == ["daemon-reload", "reset-failed", "start"]
 
 
 def test_failed_command_is_an_error(tool: MagicMock, backend: SystemdBackend) -> None:

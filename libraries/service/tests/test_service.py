@@ -55,19 +55,11 @@ def test_failed_registration_removes_only_new_entry(backend: MagicMock, status: 
     assert backend.remove.call_count == removals
 
 
-def test_stop_and_unregister_skip_missing_service(backend: MagicMock) -> None:
-    backend.status.return_value = ServiceStatus.NOT_REGISTERED
+@pytest.mark.parametrize("status", ServiceStatus)
+def test_stop_and_unregister_reach_the_program_even_without_an_entry(backend: MagicMock, status: ServiceStatus) -> None:
+    backend.status.return_value = status
     service = Service("my-app", [sys.executable])
     service.stop()
-    assert service.unregister() is False
-    backend.stop.assert_not_called()
-    backend.remove.assert_not_called()
-
-
-def test_stop_and_unregister_reach_registered_service(backend: MagicMock) -> None:
-    backend.status.return_value = ServiceStatus.REGISTERED
-    service = Service("my-app", [sys.executable])
-    service.stop()
-    assert service.unregister() is True
+    assert service.unregister() is (status is not ServiceStatus.NOT_REGISTERED)
     backend.stop.assert_called_once_with()
     backend.remove.assert_called_once_with()
