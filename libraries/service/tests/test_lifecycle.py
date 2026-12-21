@@ -20,13 +20,21 @@ while True:
     time.sleep(0.1)
 """
 PROGRAM = f"""
-import os, subprocess, sys, time
+import os, signal, subprocess, sys, time
 from pathlib import Path
 log = Path(sys.argv[1])
+
+def stop(*_):
+    time.sleep(0.2)
+    log.with_name(f"cleaned-{{os.getpid()}}").touch()
+    raise SystemExit(0)
+
+signal.signal(signal.SIGBREAK if sys.platform == "win32" else signal.SIGTERM, stop)
 subprocess.Popen([sys.executable, "-c", {CHILD!r}, str(log.with_name("beat"))])
 with log.open("a", encoding="utf-8") as started:
     started.write(f"{{os.getpid()}}\\n")
-time.sleep(600)
+while True:
+    time.sleep(0.1)
 """
 RESTART_SECONDS = 10 if sys.platform == "darwin" else 2
 
@@ -91,6 +99,8 @@ def test_real_service_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         assert changed.status() is ServiceStatus.OUTDATED
         assert changed.register() is True
         wait_until(lambda: len(started(log)) == 4, "a changed command replaces the running one")
+        previous, current = started(log)[-2:]
+        assert (folder / f"cleaned-{previous}").is_file(), "the replaced program finished cleanup"
 
         if sys.platform != "win32":
             entries = [*Path.home().glob(f"Library/LaunchAgents/{name}.plist"), *Path.home().glob(f".config/systemd/user/{name}.service")]
@@ -98,6 +108,7 @@ def test_real_service_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
             entries[0].unlink()
             assert changed.status() is ServiceStatus.NOT_REGISTERED
         changed.stop()
+        assert (folder / f"cleaned-{current}").is_file(), "the program finished cleanup before stop returned"
         assert is_silent(beat), "replacing and stopping leave no program behind"
     finally:
         changed.unregister()

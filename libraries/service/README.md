@@ -79,7 +79,7 @@ finally:
 
 [View full example](https://github.com/BlackGad/ps-poetry/blob/main/examples/ps-service/update_example.py)
 
-The processes that the program started are ended too. On macOS and Linux the program receives a termination signal first. On Windows everything is ended immediately. A program that must save its work should be asked to finish before `stop()` is called. An exit with code 0 is final until the next login or `register()`.
+On Windows, `stop()` sends `CTRL_BREAK` (Python's `SIGBREAK`) to a program with a console and gives it up to 20 seconds to exit. A program without a console is ended at once. On macOS and Linux it sends `SIGTERM`, with up to 20 seconds on macOS and the systemd stop timeout (90 seconds by default) on Linux. Any remaining processes the program started are ended too. An exit with code 0 is final until the next login or `register()`.
 
 # Platform Behavior
 
@@ -94,5 +94,5 @@ A program that exits with a code other than 0 is restarted. The delay and the li
 The following conditions apply:
 
 * **Windows** — The program runs without a console window, on battery power, and without a time limit. A small Python process watches it, so the Python environment that called `register()` must stay in place and must contain `ps-service`. After a crash, processes that the program had started can keep running until the service stops. Apart from a disabled task, changes made by hand in Task Scheduler are not detected.
-* **macOS** — Registration requires a desktop login session. A plain SSH session is not sufficient.
+* **macOS** — Registration and status checks require a desktop login session.
 * **Linux** — All methods require a systemd user session and systemd 242 or later. The program ends after the last session of the user closes and starts at the next first login. With lingering enabled for that user, it starts with the computer and keeps running.

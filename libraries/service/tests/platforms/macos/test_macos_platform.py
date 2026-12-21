@@ -55,8 +55,10 @@ def test_install_and_removal_through_launchd(tmp_path: Path, monkeypatch: pytest
     platform = MacOSPlatform(ServiceDefinition("my-app", ["/opt/app"], "My app"), tmp_path, 42)
     with pytest.raises(ServiceError, match="desktop login session"):
         platform.install()
-    assert platform.status() is ServiceStatus.NOT_REGISTERED
+    with pytest.raises(ServiceError, match="desktop login session"):
+        platform.status()
     logged_in = True
+    assert platform.status() is ServiceStatus.NOT_REGISTERED
     platform.install()
     assert running
     running = False
