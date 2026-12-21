@@ -32,13 +32,13 @@ class LaunchdBackend(ServiceBackend):
             raise ServiceError("Services need a macOS desktop login session")
         self.stop()
         replace_file(self._path, self._agent())
-        self._require("bootstrap", self._domain, str(self._path))
+        self._load()
 
     def start(self) -> None:
         if self._call("print", self._target) == 0:
             self._require("kickstart", self._target)
         else:
-            self._require("bootstrap", self._domain, str(self._path))
+            self._load()
 
     def stop(self) -> None:
         if self._call("bootout", self._target) != 0 and self._call("print", self._target) != SERVICE_NOT_FOUND:
@@ -47,6 +47,10 @@ class LaunchdBackend(ServiceBackend):
     def remove(self) -> None:
         self.stop()
         self._path.unlink(missing_ok=True)
+
+    def _load(self) -> None:
+        self._require("enable", self._target)
+        self._require("bootstrap", self._domain, str(self._path))
 
     def _call(self, *args: str) -> int:
         return self._tool(["/bin/launchctl", *args], "")

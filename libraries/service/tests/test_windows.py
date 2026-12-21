@@ -1,19 +1,23 @@
 import base64
+import subprocess
+import sys
+import time
 from pathlib import Path
 from unittest.mock import MagicMock
+from uuid import uuid4
 from xml.etree import ElementTree
 
-import psutil
 import pytest
 
 from ps.service import ServiceError, ServiceStatus
+from ps.service import _job, _windows
 from ps.service._definition import ServiceDefinition
 from ps.service._windows import TaskSchedulerBackend
 
 
 @pytest.fixture
 def tool(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    monkeypatch.setattr(psutil, "process_iter", lambda: iter(()))
+    monkeypatch.setattr(_windows, "end_job", MagicMock(return_value=True))
     return MagicMock(return_value=0)
 
 
@@ -58,32 +62,36 @@ def test_install_stops_registers_and_starts(tool: MagicMock, backend: TaskSchedu
 
 
 @pytest.mark.parametrize("argument", ["%TEMP%", "$(Arg0)"])
-def test_install_refuses_text_that_task_scheduler_expands(tmp_path: Path, tool: MagicMock, backend: TaskSchedulerBackend, argument: str) -> None:
-    del backend
-    expanded = TaskSchedulerBackend(ServiceDefinition("my-app", ["C:\\app.exe", argument], ""), tmp_path / "python.exe", tool)
-    with pytest.raises(ServiceError, match="expands"):
-        expanded.install()
-    tool.assert_not_called()
+def test_rejects_text_that_task_scheduler_expands(tmp_path: Path, argument: str) -> None:
+    with pytest.raises(ValueError, match="expands"):
+        TaskSchedulerBackend(ServiceDefinition("my-app", ["C:\\app.exe", argument], ""), tmp_path / "python.exe")
 
 
-def test_stop_ends_only_the_process_tree_of_this_service(monkeypatch: pytest.MonkeyPatch, backend: TaskSchedulerBackend) -> None:
-    owner = psutil.Process().username()
-    child = MagicMock()
-    own, other = MagicMock(), MagicMock()
-    for process, name in ((own, "my-app"), (other, "other-app")):
-        process.name.return_value = "pythonw.exe"
-        process.username.return_value = owner
-        process.cmdline.return_value = ["pythonw.exe", "-m", "ps.service._supervisor", name, "app.exe"]
-        process.children.return_value = [child] if process is own else []
-    monkeypatch.setattr(psutil, "process_iter", lambda: iter((own, other)))
-    monkeypatch.setattr(psutil, "wait_procs", lambda processes, timeout: (processes, []))  # noqa: ARG005
-    backend.stop()
-    own.kill.assert_called()
-    child.kill.assert_called()
-    other.kill.assert_not_called()
-
-
-def test_stop_reports_a_process_that_does_not_exit(monkeypatch: pytest.MonkeyPatch, backend: TaskSchedulerBackend) -> None:
-    monkeypatch.setattr(psutil, "wait_procs", lambda processes, timeout: ([], [MagicMock()]))  # noqa: ARG005
-    with pytest.raises(ServiceError, match="did not exit in time"):
+@pytest.mark.parametrize("end_job", [MagicMock(return_value=False), MagicMock(side_effect=OSError)])
+def test_stop_reports_processes_that_remain(monkeypatch: pytest.MonkeyPatch, backend: TaskSchedulerBackend, end_job: MagicMock) -> None:
+    monkeypatch.setattr(_windows, "end_job", end_job)
+    with pytest.raises(ServiceError, match="my-app"):
         backend.stop()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires Windows job objects")
+def test_ending_the_job_ends_supervisor_program_and_children(tmp_path: Path) -> None:
+    name = f"ps-service-test-{uuid4().hex}"
+    beat = tmp_path / "beat"
+    child = f"import time\nwhile True:\n    open({str(beat)!r}, 'a').write('x')\n    time.sleep(0.05)"
+    program = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {child!r}])"
+    command = [sys.executable, "-c", f"{program}; import time; time.sleep(60)"]
+    supervisor = subprocess.Popen([sys.executable, "-m", "ps.service._supervisor", name, *command])  # noqa: S603
+    try:
+        deadline = time.monotonic() + 20
+        while not beat.exists():
+            assert time.monotonic() < deadline, "the child of the program starts"
+            time.sleep(0.05)
+        assert _job.end_job(name)
+        size = beat.stat().st_size
+        assert supervisor.wait(timeout=5) == 1
+        time.sleep(0.5)
+        assert beat.stat().st_size == size
+        assert _job.end_job(name)
+    finally:
+        supervisor.kill()

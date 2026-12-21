@@ -1,20 +1,30 @@
 import os
+import signal
 import sys
 import time
 from pathlib import Path
 from typing import Callable
 from uuid import uuid4
 
-import psutil
 import pytest
 
 from ps.service import Service, ServiceStatus
 
-PROGRAM = """
-import os, sys, time
+CHILD = """
+import sys, time
 from pathlib import Path
-with Path(sys.argv[1]).open("a", encoding="utf-8") as log:
-    log.write(f"{os.getpid()}\\n")
+while True:
+    with Path(sys.argv[1]).open("a", encoding="utf-8") as beat:
+        beat.write("x")
+    time.sleep(0.1)
+"""
+PROGRAM = f"""
+import os, subprocess, sys, time
+from pathlib import Path
+log = Path(sys.argv[1])
+subprocess.Popen([sys.executable, "-c", {CHILD!r}, str(log.with_name("beat"))])
+with log.open("a", encoding="utf-8") as started:
+    started.write(f"{{os.getpid()}}\\n")
 time.sleep(600)
 """
 RESTART_SECONDS = 10 if sys.platform == "darwin" else 2
@@ -31,6 +41,16 @@ def started(log: Path) -> list[int]:
     return [int(line) for line in log.read_text(encoding="utf-8").split()] if log.exists() else []
 
 
+def crash(pid: int) -> None:
+    os.kill(pid, signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL)
+
+
+def is_silent(beat: Path) -> bool:
+    size = beat.stat().st_size
+    time.sleep(1)
+    return beat.stat().st_size == size
+
+
 @pytest.mark.skipif(
     os.environ.get("GITHUB_ACTIONS") != "true",
     reason="registers a real service, so it runs only on hosted machines",
@@ -41,6 +61,7 @@ def test_real_service_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     folder = tmp_path / "Mon café & co"
     folder.mkdir()
     program, log = folder / "app.py", folder / "started.log"
+    beat = folder / "beat"
     program.write_text(PROGRAM, encoding="utf-8")
     name = f"ps-service-test-{uuid4().hex}"
     service = Service(name, [sys.executable, str(program), str(log)], "ps-service test")
@@ -52,12 +73,13 @@ def test_real_service_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         assert service.status() is ServiceStatus.REGISTERED
         assert service.register() is False
 
-        psutil.Process(started(log)[0]).kill()
+        crash(started(log)[0])
         wait_until(lambda: len(started(log)) == 2, "the service returns after a crash")
 
-        psutil.Process(started(log)[1]).kill()
+        crash(started(log)[1])
         service.stop()
         time.sleep(RESTART_SECONDS + 3)
+        assert is_silent(beat), "a stop also ends the children of the program"
         assert len(started(log)) == 2, "a stop during the restart delay holds"
         assert service.status() is ServiceStatus.REGISTERED
 
@@ -66,10 +88,9 @@ def test_real_service_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         assert changed.status() is ServiceStatus.OUTDATED
         assert changed.register() is True
         wait_until(lambda: len(started(log)) == 4, "a changed command replaces the running one")
-        assert not psutil.pid_exists(started(log)[2])
 
         changed.stop()
-        assert not psutil.pid_exists(started(log)[3])
+        assert is_silent(beat), "replacing and stopping leave no program behind"
     finally:
         service.unregister()
     assert service.status() is ServiceStatus.NOT_REGISTERED

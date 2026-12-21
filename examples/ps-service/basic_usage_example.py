@@ -1,12 +1,11 @@
 import sys
-from pathlib import Path
 
 from ps.service import Service, ServiceStatus
 
 
 def main() -> None:
-    program = Path(__file__).with_name("my_app.py").resolve()
-    service = Service("com.example.my-app", [sys.executable, str(program)], "My app")
+    program = "import time; time.sleep(3600)"
+    service = Service("com.example.my-app", [sys.executable, "-c", program], "My app")
 
     if service.register():
         print("Registered and started")

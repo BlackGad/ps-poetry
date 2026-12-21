@@ -39,11 +39,11 @@ service.unregister()  # stops and removes it
 
 A `Service` describes what should run. Creating the object changes nothing on the computer. It accepts the following parameters:
 
-* `name` (str) — Identifies the service for the current user. Letters, digits, dots, dashes, and underscores are allowed. A reverse domain name such as `com.example.my-app` avoids conflicts.
+* `name` (str) — Identifies the service for the current user. It starts with a letter or digit and can also contain dots, dashes, and underscores. A reverse domain name such as `com.example.my-app` avoids conflicts.
 * `command` (list[str]) — The program and its arguments. The program must be an absolute path. Absolute paths are recommended for the arguments too, because each system starts the program in a different working directory.
 * `description` (str, optional) — Text shown by Task Scheduler and systemd. The name is used when it is omitted.
 
-An invalid name or command raises `ValueError`. The command is stored in a file or task that other programs of the same user can read, so it should not contain passwords or keys.
+An invalid name or command raises `ValueError`. On Windows, this includes a command that contains `%` or `$(`, because Task Scheduler expands them. The command is stored in a file or task that other programs of the same user can read, so it should not contain passwords or keys.
 
 # Register and Remove
 
@@ -51,7 +51,7 @@ An invalid name or command raises `ValueError`. The command is stored in a file 
 
 `unregister()` stops the program and removes the entry. It returns `False` when there was nothing to remove.
 
-Both methods raise `ServiceError` when the system refuses the change. When a first registration fails, the library tries to remove the incomplete entry.
+All methods raise `ServiceError` when the system tool is unavailable or refuses the request. When a first registration fails, the library tries to remove the incomplete entry.
 
 # Check the Status
 
@@ -59,7 +59,7 @@ Both methods raise `ServiceError` when the system refuses the change. When a fir
 
 * `NOT_REGISTERED` — There is no entry with this name.
 * `REGISTERED` — The entry matches the definition. The program can still be stopped.
-* `OUTDATED` — The entry differs from the definition or is disabled. `register()` repairs it.
+* `OUTDATED` — The entry differs from the definition or, on Windows and Linux, is disabled. `register()` repairs it.
 
 The status describes the entry, not the health of the program. An application that needs a health check should provide its own.
 
@@ -77,7 +77,7 @@ finally:
 
 [View full example](https://github.com/BlackGad/ps-poetry/blob/main/examples/ps-service/update_example.py)
 
-On macOS and Linux the program receives a termination signal first. On Windows it is ended immediately, together with the processes it started. A program that must save its work should be asked to finish before `stop()` is called. An exit with code 0 is final until the next login or `register()`.
+The processes that the program started are ended too. On macOS and Linux the program receives a termination signal first. On Windows everything is ended immediately. A program that must save its work should be asked to finish before `stop()` is called. An exit with code 0 is final until the next login or `register()`.
 
 # Platform Behavior
 
@@ -91,6 +91,6 @@ A program that exits with a code other than 0 is restarted. The delay and the li
 
 The following conditions apply:
 
-* **Windows** — The program runs without a console window, on battery power, and without a time limit. A small Python process watches it, so the Python environment that called `register()` must stay in place and must contain `ps-service`. The characters `%` and `$(` cannot be used in the command.
+* **Windows** — The program runs without a console window, on battery power, and without a time limit. A small Python process watches it, so the Python environment that called `register()` must stay in place and must contain `ps-service`. After a crash, processes that the program had started keep running until the next stop.
 * **macOS** — Registration requires a desktop login session. A plain SSH session is not sufficient.
-* **Linux** — Registration requires a systemd user session. The program ends after the last session of the user closes, unless lingering is enabled for that user.
+* **Linux** — All methods require a systemd user session and systemd 242 or later. The program ends after the last session of the user closes and starts at the next first login. With lingering enabled for that user, it starts with the computer and keeps running.

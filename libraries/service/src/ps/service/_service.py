@@ -23,6 +23,7 @@ class Service:
             raise ValueError("A service command must start with the absolute path of a program")
         if any(ord(character) < 32 for text in [description, *command] for character in text):
             raise ValueError("A service command and description cannot contain control characters")
+        "".join([description, *command]).encode()  # Rejects text that no system can store.
         self._backend = _create_backend(ServiceDefinition(name, list(command), description or name))
 
     def status(self) -> ServiceStatus:
@@ -59,6 +60,5 @@ def _create_backend(definition: ServiceDefinition) -> ServiceBackend:
     if sys.platform == "darwin":
         return LaunchdBackend(definition, Path.home(), os.getuid())
     if sys.platform == "linux":
-        config = Path(os.environ.get("XDG_CONFIG_HOME", ""))
-        return SystemdBackend(definition, config if config.is_absolute() else Path.home() / ".config")
+        return SystemdBackend(definition, Path.home() / ".config")
     raise ServiceError(f"Services are not supported on {sys.platform}")

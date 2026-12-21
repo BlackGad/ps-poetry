@@ -20,9 +20,9 @@ def test_rejects_unsafe_name(name: str) -> None:
         Service(name, [sys.executable])
 
 
-@pytest.mark.parametrize("command", [[], ["python"], [sys.executable, "two\nlines"]])
+@pytest.mark.parametrize("command", [[], ["python"], [sys.executable, "two\nlines"], [sys.executable, "\ud800"]])
 def test_rejects_unusable_command(command: list[str]) -> None:
-    with pytest.raises(ValueError, match="command"):
+    with pytest.raises(ValueError):
         Service("my-app", command)
 
 

@@ -40,6 +40,12 @@ def test_changed_or_disabled_unit_is_outdated(tmp_path: Path, tool: MagicMock, b
     assert backend.status() is ServiceStatus.OUTDATED
 
 
+def test_description_cannot_join_the_next_line(tmp_path: Path, tool: MagicMock) -> None:
+    SystemdBackend(ServiceDefinition("my-app", ["/opt/app"], "Files in C:\\"), tmp_path, tool).install()
+    unit = (tmp_path / "systemd" / "user" / "my-app.service").read_text(encoding="utf-8")
+    assert "Description=Files in C:\nStartLimitIntervalSec=60\n" in unit
+
+
 def test_missing_user_session_is_an_error(tool: MagicMock, backend: SystemdBackend) -> None:
     tool.return_value = 1
     with pytest.raises(ServiceError, match="user session"):
@@ -52,7 +58,7 @@ def test_stop_keeps_unit_and_remove_deletes_it(tool: MagicMock, backend: Systemd
     assert backend.status() is ServiceStatus.REGISTERED
     tool.reset_mock()
     backend.remove()
-    assert actions(tool) == ["disable", "daemon-reload"]
+    assert actions(tool) == ["disable", "daemon-reload", "reset-failed"]
     assert backend.status() is ServiceStatus.NOT_REGISTERED
 
 

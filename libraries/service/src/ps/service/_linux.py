@@ -39,8 +39,9 @@ class SystemdBackend(ServiceBackend):
 
     def remove(self) -> None:
         self._require("disable", "--now", self._path.name)
-        self._path.unlink()
+        self._path.unlink(missing_ok=True)
         self._require("daemon-reload")
+        self._call("reset-failed", self._path.name)
 
     def _start(self, action: str) -> None:
         # Clears the start limit after repeated crashes. It fails harmlessly for a unit that never ran.
@@ -57,8 +58,10 @@ class SystemdBackend(ServiceBackend):
     def _unit(self) -> bytes:
         # "%%" escapes unit specifiers. "ExecStart=:" turns off environment expansion.
         command = " ".join(json.dumps(arg.replace("%", "%%"), ensure_ascii=False) for arg in self._definition.command)
+        # A backslash at the end would join the next line.
+        description = self._definition.description.replace("%", "%%").rstrip("\\")
         return f"""[Unit]
-Description={self._definition.description.replace("%", "%%")}
+Description={description}
 StartLimitIntervalSec=60
 StartLimitBurst=5
 

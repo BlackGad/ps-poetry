@@ -29,7 +29,7 @@ def test_install_writes_and_loads_agent(tmp_path: Path, tool: MagicMock, backend
     agent = plistlib.loads((tmp_path / "Library" / "LaunchAgents" / "my-app.plist").read_bytes())
     assert agent["ProgramArguments"] == ["/opt/python", "app.py"]
     assert agent["KeepAlive"] == {"SuccessfulExit": False}
-    assert actions(tool) == ["print", "bootout", "bootstrap"]
+    assert actions(tool) == ["print", "bootout", "enable", "bootstrap"]
     assert backend.status() is ServiceStatus.REGISTERED
     assert LaunchdBackend(ServiceDefinition("my-app", ["/opt/other"], ""), tmp_path, 42, tool).status() is ServiceStatus.OUTDATED
 
@@ -41,11 +41,11 @@ def test_install_without_desktop_session_writes_nothing(tool: MagicMock, backend
     assert backend.status() is ServiceStatus.NOT_REGISTERED
 
 
-@pytest.mark.parametrize(("loaded", "action"), [(0, "kickstart"), (113, "bootstrap")])
-def test_start_loads_stopped_agent(tool: MagicMock, backend: LaunchdBackend, loaded: int, action: str) -> None:
-    tool.side_effect = [loaded, 0]
+@pytest.mark.parametrize(("loaded", "expected"), [(0, ["kickstart"]), (113, ["enable", "bootstrap"])])
+def test_start_loads_stopped_agent(tool: MagicMock, backend: LaunchdBackend, loaded: int, expected: list[str]) -> None:
+    tool.side_effect = [loaded, 0, 0]
     backend.start()
-    assert actions(tool) == ["print", action]
+    assert actions(tool) == ["print", *expected]
 
 
 def test_stop_accepts_agent_that_is_not_loaded(tool: MagicMock, backend: LaunchdBackend) -> None:

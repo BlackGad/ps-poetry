@@ -1,12 +1,9 @@
 import base64
 import os
 import subprocess
-from contextlib import suppress
 from hashlib import sha256
 from pathlib import Path
 from xml.sax.saxutils import escape
-
-import psutil
 
 from ._definition import (
     ServiceBackend,
@@ -14,6 +11,7 @@ from ._definition import (
     ServiceError,
     ServiceStatus,
 )
+from ._job import end_job
 from ._tool import Tool, run_tool
 
 NOT_FOUND = 3
@@ -68,6 +66,8 @@ if ($null -ne $task) { $folder.DeleteTask($name, 0) }
 
 class TaskSchedulerBackend(ServiceBackend):
     def __init__(self, definition: ServiceDefinition, python: Path, tool: Tool = run_tool) -> None:
+        if any(marker in text for text in [str(python), *definition.command] for marker in ("%", "$(")):
+            raise ValueError("Task Scheduler expands % and $( in a command, so they cannot be used")
         self._definition = definition
         self._python = python.with_name("pythonw.exe")
         self._supervisor = ["-m", "ps.service._supervisor", definition.name]
@@ -85,8 +85,6 @@ class TaskSchedulerBackend(ServiceBackend):
     def install(self) -> None:
         if not self._python.is_file():
             raise ServiceError("Services need pythonw.exe beside the Python program")
-        if any(marker in text for text in [str(self._python), *self._definition.command] for marker in ("%", "$(")):
-            raise ServiceError("Task Scheduler expands % and $( in a command, so they cannot be used")
         self.stop()
         xml = self._xml().replace("__DIGEST__", self._digest(), 1)
         self._check(self._call(REGISTER, base64.b64encode(xml.encode()).decode("ascii")), "register")
@@ -96,29 +94,23 @@ class TaskSchedulerBackend(ServiceBackend):
         self._check(self._call(START), "start")
 
     def stop(self) -> None:
-        # Task Scheduler ends only the process it started, so the rest of the tree is ended here.
-        processes = self._processes()
+        self._end_processes()
         self._check(self._call(STOP), "stop")
-        processes += self._processes()
-        for process in processes:
-            with suppress(psutil.NoSuchProcess):
-                process.kill()
-        _, alive = psutil.wait_procs(processes, timeout=5)
-        if alive:
-            raise ServiceError(f"{self._definition.name} did not exit in time")
+        # A supervisor that was just starting joins its job only now.
+        self._end_processes()
 
     def remove(self) -> None:
         self.stop()
         self._check(self._call(DELETE), "remove")
 
-    def _processes(self) -> list[psutil.Process]:
-        owner = psutil.Process().username()
-        found: list[psutil.Process] = []
-        for process in psutil.process_iter():
-            with suppress(psutil.NoSuchProcess, psutil.AccessDenied):
-                if process.name().lower() in ("python.exe", "pythonw.exe") and process.cmdline()[1:4] == self._supervisor and process.username() == owner:
-                    found += [process, *process.children(recursive=True)]
-        return found
+    def _end_processes(self) -> None:
+        # The supervisor is in the job too, so nothing is left that could restart the program.
+        try:
+            ended = end_job(self._definition.name)
+        except OSError as error:
+            raise ServiceError(f"Windows could not end {self._definition.name}") from error
+        if not ended:
+            raise ServiceError(f"{self._definition.name} did not exit in time")
 
     def _call(self, script: str, input_text: str = "") -> int:
         source = SCRIPT_START.replace("__NAME__", self._definition.name) + script + SCRIPT_END
@@ -146,6 +138,7 @@ class TaskSchedulerBackend(ServiceBackend):
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>5</Priority>
     <RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>
   </Settings>
   <Actions Context="Owner"><Exec>

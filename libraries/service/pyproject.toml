@@ -32,9 +32,6 @@ Examples   = "https://github.com/BlackGad/ps-poetry-examples"
 [tool.poetry]
 packages = [ { include = "ps/service", from = "src" } ]
 
-[tool.poetry.dependencies]
-psutil = "^7.0.0"
-
 [tool.ps-plugin]
 host-project = "../.."
 
