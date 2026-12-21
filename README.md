@@ -14,7 +14,7 @@
 | ps-token-expressions | [![PyPI](https://img.shields.io/pypi/v/ps-token-expressions)](https://pypi.org/project/ps-token-expressions/) |
 | ps-service | [![PyPI](https://img.shields.io/pypi/v/ps-service)](https://pypi.org/project/ps-service/) |
 
-This repository contains the `ps-poetry` Poetry plugin and its ecosystem. The plugin extends Poetry with a modular architecture: a lightweight core host discovers and loads independently packaged modules at runtime, dispatching lifecycle events to each active module. Two modules are provided — `check` and `delivery` — and four support libraries are available for use by modules and other consumers.
+This repository contains the `ps-poetry` Poetry plugin and its ecosystem. The plugin extends Poetry with a modular architecture: a lightweight core host discovers and loads independently packaged modules at runtime, dispatching lifecycle events to each active module. The `check` and `delivery` modules are provided, and support libraries are available for use by modules and other consumers.
 
 # Plugin
 
