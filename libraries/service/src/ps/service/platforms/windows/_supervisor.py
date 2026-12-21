@@ -24,18 +24,18 @@ class Supervisor:
 
     def supervise(self, name: str) -> int:
         group = ProcessGroup(name)
-        try:
-            # Publish the stop event before the supervisor joins the job.
-            with closing(StopRequest(group.identity).create()) as event:
+        # Publish the stop event before the supervisor joins the job.
+        with closing(StopRequest(group.identity).create()) as event:
+            try:
                 job = group.join()
-                stop = int(event)
-                result = self.run(stop)
-                if StopRequest.wait(stop):
-                    # End any remaining children and give Task Scheduler a successful exit.
-                    group.finish(job)
-                return result
-        except pywintypes.error as error:
-            raise ServiceError._with_code("Windows", "join", name, error.winerror) from error
+            except pywintypes.error as error:
+                raise ServiceError._with_code("Windows", "join", name, error.winerror) from error
+            stop = int(event)
+            result = self.run(stop)
+            if StopRequest.wait(stop):
+                # End any remaining children and give Task Scheduler a successful exit.
+                group.finish(job)
+            return result
 
     def run(self, stop: int) -> int:
         # Task Scheduler retries failed launches. The supervisor restarts a crashed program.

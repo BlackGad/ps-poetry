@@ -79,7 +79,7 @@ finally:
 
 [View full example](https://github.com/BlackGad/ps-poetry/blob/main/examples/ps-service/update_example.py)
 
-On Windows, `stop()` sends `CTRL_BREAK` (Python's `SIGBREAK`) to a program with a console and gives it up to 20 seconds to exit. On macOS and Linux it sends `SIGTERM`, with up to 20 seconds on macOS and the configured systemd stop timeout on Linux. Any remaining processes the program started are ended too. An exit with code 0 is final until the next login or `register()`.
+On Windows, `stop()` sends `CTRL_BREAK` (Python's `SIGBREAK`) to a program with a console and gives it up to 20 seconds to exit. A program without a console is ended at once. On macOS and Linux it sends `SIGTERM`, with up to 20 seconds on macOS and the systemd stop timeout (90 seconds by default) on Linux. Any remaining processes the program started are ended too. An exit with code 0 is final until the next login or `register()`.
 
 # Platform Behavior
 
