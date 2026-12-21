@@ -8,6 +8,7 @@ import win32job
 import winerror
 
 from ..._definition import ServiceError
+from ._user import process_sid
 
 EXIT_SECONDS = 5
 
@@ -32,8 +33,9 @@ class ProcessGroup:
     def end(self) -> None:
         try:
             access = win32job.JOB_OBJECT_TERMINATE | win32job.JOB_OBJECT_QUERY
+            name = self._job_name()
             try:
-                job = cast(pywintypes.HANDLEType, win32job.OpenJobObject(access, False, self._job_name()))
+                job = cast(pywintypes.HANDLEType, win32job.OpenJobObject(access, False, name))
             except pywintypes.error as error:
                 if error.winerror == winerror.ERROR_FILE_NOT_FOUND:
                     return
@@ -50,7 +52,7 @@ class ProcessGroup:
             raise self._error("end", error.winerror) from error
 
     def _job_name(self) -> str:
-        return f"Global\\ps-service.{win32api.GetUserName()}.{self._name}"
+        return f"Global\\ps-service.{process_sid()}.{self._name}"
 
     def _error(self, action: str, code: int) -> ServiceError:
-        return ServiceError(f"Windows could not {action} {self._name} (0x{code & 0xFFFFFFFF:08X})")
+        return ServiceError._with_code("Windows", action, self._name, code)

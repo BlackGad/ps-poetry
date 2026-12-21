@@ -1,10 +1,14 @@
+from errno import ETIMEDOUT
 from pathlib import Path
+from time import monotonic, sleep
 
 from ..._definition import ServiceDefinition, ServiceError, ServiceStatus
 from .._command import Command
 from ._agent_file import AgentFile
 
 SERVICE_NOT_FOUND = 113
+# launchd gives a program 20 seconds to exit before it ends it.
+STOP_SECONDS = 25
 
 
 class MacOSPlatform:
@@ -32,9 +36,16 @@ class MacOSPlatform:
             self._launchctl.check("bootstrap", self._domain, str(self._agent.path), action="load")
 
     def stop(self) -> None:
-        exit_code = self._launchctl.run("bootout", self._target)
-        if exit_code != 0 and self._launchctl.run("print", self._target) != SERVICE_NOT_FOUND:
-            raise self._launchctl.error("stop", exit_code)
+        bootout_code = self._launchctl.run("bootout", self._target)
+        deadline = monotonic() + STOP_SECONDS
+        while (remaining := deadline - monotonic()) > 0:
+            code = self._launchctl.run("print", self._target, timeout=remaining)
+            if code == SERVICE_NOT_FOUND:
+                return
+            if bootout_code or code:
+                raise self._launchctl.error("stop", bootout_code or code)
+            sleep(0.05)
+        raise self._launchctl.error("stop", ETIMEDOUT)
 
     def remove(self) -> None:
         # Remove the agent first so a failed stop leaves nothing to start at login.

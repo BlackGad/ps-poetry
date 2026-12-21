@@ -83,7 +83,7 @@ def test_only_missing_tasks_are_treated_as_absent(folder: MagicMock, task: "Sche
         task.status()
 
 
-def test_start_is_idempotent_and_stop_waits_for_exit(folder: MagicMock, task: "ScheduledTask", monkeypatch: pytest.MonkeyPatch) -> None:
+def test_start_is_idempotent(folder: MagicMock, task: "ScheduledTask") -> None:
     stored = folder.GetTask.return_value
     instances = stored.GetInstances.return_value
     instances.Count = 0
@@ -96,18 +96,25 @@ def test_start_is_idempotent_and_stop_waits_for_exit(folder: MagicMock, task: "S
     task.start()
     assert instances.Count == 1
     task.start()
-    monkeypatch.setattr(_scheduled_task, "sleep", lambda _: setattr(instances, "Count", 0))
-    task.stop()
-    assert instances.Count == 0
 
 
 def test_stop_accepts_a_stopped_task_and_reports_timeout(folder: MagicMock, task: "ScheduledTask", monkeypatch: pytest.MonkeyPatch) -> None:
     stored = folder.GetTask.return_value
+    instances = stored.GetInstances.return_value
     stored.Stop.side_effect = scheduler_error(winerror.SCHED_E_TASK_NOT_RUNNING)
-    stored.GetInstances.return_value.Count = 0
+    instances.Count = 0
     task.stop()
-    stored.Stop.side_effect = None
-    stored.GetInstances.return_value.Count = 1
+    stored.Stop.reset_mock(side_effect=True)
+    instances.Count = 1
+
+    def exit_after_stop(_: float) -> None:
+        stored.Stop.assert_called_once_with(0)
+        instances.Count = 0
+
+    monkeypatch.setattr(_scheduled_task, "sleep", exit_after_stop)
+    task.stop()
+    assert instances.Count == 0
+    instances.Count = 1
     times = iter([0, 5])
     monkeypatch.setattr(_scheduled_task, "monotonic", lambda: next(times))
     with pytest.raises(ServiceError, match=r"stop my-app \(0x000005B4\)"):

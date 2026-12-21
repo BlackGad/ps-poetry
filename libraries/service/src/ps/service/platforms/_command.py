@@ -11,7 +11,7 @@ class Command:
         self._program = program
         self._tool = Path(program[0]).name
 
-    def run(self, *args: str) -> int:
+    def run(self, *args: str, timeout: float = 30) -> int:
         # Only exit codes are used. The output is localized and can contain private paths.
         try:
             return subprocess.run(  # noqa: S603
@@ -19,7 +19,7 @@ class Command:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=30,
+                timeout=timeout,
                 check=False,
             ).returncode
         except (OSError, subprocess.TimeoutExpired) as error:
@@ -31,4 +31,4 @@ class Command:
             raise self.error(action or command, code)
 
     def error(self, action: str, code: int) -> ServiceError:
-        return ServiceError(f"{self._manager} could not {action} {self._name} (0x{code & 0xFFFFFFFF:08X})")
+        return ServiceError._with_code(self._manager, action, self._name, code)

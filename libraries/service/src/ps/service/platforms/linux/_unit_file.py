@@ -1,5 +1,4 @@
 import json
-from stat import S_ISLNK
 from pathlib import Path
 
 from ..._definition import ServiceDefinition, ServiceError, ServiceStatus
@@ -38,7 +37,7 @@ class UnitFile:
 
     def _is_enabled(self) -> bool:
         try:
-            return S_ISLNK(self._login_link.path.lstat().st_mode)
+            return self._login_link.path.readlink() == self._entry.path
         except FileNotFoundError:
             return False
         except OSError as error:

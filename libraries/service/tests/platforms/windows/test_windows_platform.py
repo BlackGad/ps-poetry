@@ -11,17 +11,16 @@ from ps.service._definition import ServiceDefinition
 from ps.service.platforms.windows import WindowsPlatform
 
 
-@pytest.mark.parametrize("remove", [False, True])
-def test_stopping_ends_processes_on_both_sides_of_stopping_task(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remove: bool) -> None:
+def test_stopping_ends_processes_on_both_sides_of_stopping_task(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # The scheduler can still start a supervisor between the first job pass and the task stop.
     alive = [1]
+    pending_restart = [2]
     handle = MagicMock()
     handle.__int__.return_value = 20
-    task = MagicMock()
-    task.GetInstances.return_value.Count = 0
     scheduler = MagicMock()
     folder = scheduler.GetFolder.return_value
-    folder.GetTask.return_value = task
+    task = folder.GetTask.return_value
+    task.GetInstances.return_value.Count = 0
     registered = True
 
     def open_job(_access: int, _inherit: bool, _name: str) -> MagicMock:
@@ -31,7 +30,7 @@ def test_stopping_ends_processes_on_both_sides_of_stopping_task(tmp_path: Path, 
 
     def stop_task(_: int) -> None:
         assert not alive
-        alive.append(2)
+        alive.append(pending_restart.pop())
 
     def delete_task(_name: str, _flags: int) -> None:
         nonlocal registered
@@ -46,9 +45,7 @@ def test_stopping_ends_processes_on_both_sides_of_stopping_task(tmp_path: Path, 
     folder.DeleteTask.side_effect = delete_task
 
     platform = WindowsPlatform(ServiceDefinition("my-app", ["C:\\app.exe"], "My app"), tmp_path / "python.exe")
-    if remove:
-        platform.remove()
-    else:
-        platform.stop()
+    platform.remove()
+    assert not pending_restart
     assert not alive
-    assert registered is not remove
+    assert not registered

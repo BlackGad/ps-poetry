@@ -3,7 +3,9 @@ from enum import Enum
 
 
 class ServiceError(Exception):
-    pass
+    @staticmethod
+    def _with_code(manager: str, action: str, name: str, code: int) -> "ServiceError":
+        return ServiceError(f"{manager} could not {action} {name} (0x{code & 0xFFFFFFFF:08X})")
 
 
 class ServiceStatus(Enum):

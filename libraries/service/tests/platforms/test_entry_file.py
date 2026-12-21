@@ -20,6 +20,8 @@ def test_file_errors_are_service_errors_and_leave_no_temporary_file(tmp_path: Pa
     folder.mkdir()
     neighbour = tmp_path / "entry.tmp"
     neighbour.touch()
+    with pytest.raises(ServiceError, match="Cannot read"):
+        EntryFile(folder).read()
     with pytest.raises(ServiceError, match="Cannot write"):
         EntryFile(folder).replace(b"new")
     with pytest.raises(ServiceError, match="Cannot remove"):

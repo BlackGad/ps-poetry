@@ -11,7 +11,9 @@ class EntryFile:
 
     def read(self) -> Optional[bytes]:
         try:
-            return self.path.read_bytes() if self.path.is_file() else None
+            return self.path.read_bytes()
+        except FileNotFoundError:
+            return None
         except OSError as error:
             raise ServiceError(f"Cannot read {self.path}") from error
 
