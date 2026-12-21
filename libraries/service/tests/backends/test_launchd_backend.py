@@ -6,7 +6,7 @@ import pytest
 
 from ps.service import ServiceError, ServiceStatus
 from ps.service._definition import ServiceDefinition
-from ps.service._macos import LaunchdBackend
+from ps.service.backends import LaunchdBackend
 
 
 @pytest.fixture
@@ -25,11 +25,12 @@ def actions(tool: MagicMock) -> list[str]:
 
 def test_install_writes_and_loads_agent(tmp_path: Path, tool: MagicMock, backend: LaunchdBackend) -> None:
     assert backend.status() is ServiceStatus.NOT_REGISTERED
+    tool.side_effect = [0, 0, 113, 0, 0]
     backend.install()
     agent = plistlib.loads((tmp_path / "Library" / "LaunchAgents" / "my-app.plist").read_bytes())
     assert agent["ProgramArguments"] == ["/opt/python", "app.py"]
     assert agent["KeepAlive"] == {"SuccessfulExit": False}
-    assert actions(tool) == ["print", "bootout", "enable", "bootstrap"]
+    assert actions(tool) == ["print", "bootout", "print", "enable", "bootstrap"]
     assert backend.status() is ServiceStatus.REGISTERED
     assert LaunchdBackend(ServiceDefinition("my-app", ["/opt/other"], ""), tmp_path, 42, tool).status() is ServiceStatus.OUTDATED
 

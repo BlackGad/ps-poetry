@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ps.service import _supervisor
+from ps.service.backends.task_scheduler import _supervisor
 
 
 @pytest.mark.parametrize(

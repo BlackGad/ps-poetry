@@ -1,5 +1,6 @@
 import os
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -72,6 +73,8 @@ def test_real_service_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         wait_until(lambda: len(started(log)) == 1, "the service starts")
         assert service.status() is ServiceStatus.REGISTERED
         assert service.register() is False
+        if sys.platform == "linux":
+            assert subprocess.run(["systemctl", "--user", "is-enabled", f"{name}.service"], check=False).returncode == 0  # noqa: S603, S607
 
         crash(started(log)[0])
         wait_until(lambda: len(started(log)) == 2, "the service returns after a crash")

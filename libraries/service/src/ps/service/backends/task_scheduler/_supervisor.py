@@ -2,7 +2,7 @@ import subprocess
 import sys
 from time import monotonic, sleep
 
-from ps.service._job import join_job
+from ._job import join_job
 
 MAX_SHORT_RUNS = 5
 SHORT_RUN_SECONDS = 60

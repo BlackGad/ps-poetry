@@ -5,9 +5,12 @@ from contextlib import suppress
 from pathlib import Path
 
 from ._definition import ServiceDefinition, ServiceError, ServiceStatus
-from ._linux import SystemdBackend
-from ._macos import LaunchdBackend
-from ._windows import TaskSchedulerBackend
+from .backends import (
+    BaseBackend,
+    LaunchdBackend,
+    SystemdBackend,
+    TaskSchedulerBackend,
+)
 
 
 class Service:
@@ -48,7 +51,7 @@ class Service:
         return registered
 
 
-def _create_backend(definition: ServiceDefinition) -> SystemdBackend | LaunchdBackend | TaskSchedulerBackend:
+def _create_backend(definition: ServiceDefinition) -> BaseBackend:
     if sys.platform == "win32":
         return TaskSchedulerBackend(definition, Path(sys.executable))
     if sys.platform == "darwin":
