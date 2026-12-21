@@ -32,6 +32,9 @@ Examples   = "https://github.com/BlackGad/ps-poetry-examples"
 [tool.poetry]
 packages = [ { include = "ps/di", from = "src" } ]
 
+[tool.poetry.group.dev.dependencies]
+fastapi = ">=0.115"
+
 [tool.ps-plugin]
 host-project = "../.."
 
