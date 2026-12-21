@@ -22,6 +22,8 @@ Or with Poetry:
 poetry add ps-service
 ```
 
+On Windows, installation also installs `pywin32`. macOS and Linux need no additional Python packages.
+
 # Quick Start
 
 ```python
@@ -60,6 +62,8 @@ All methods raise `ServiceError` when the system tool is unavailable or refuses 
 * `NOT_REGISTERED` — There is no entry with this name.
 * `REGISTERED` — The entry matches the definition. The program can still be stopped.
 * `OUTDATED` — The entry differs from the definition or, on Windows and Linux, is disabled. `register()` repairs it.
+
+On Linux, an unreadable login link raises `ServiceError`.
 
 The status describes the entry, not the health of the program. An application that needs a health check should provide its own.
 

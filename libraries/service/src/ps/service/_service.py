@@ -1,16 +1,9 @@
-import os
 import re
-import sys
 from contextlib import suppress
 from pathlib import Path
 
 from ._definition import ServiceDefinition, ServiceError, ServiceStatus
-from .backends import (
-    BaseBackend,
-    LaunchdBackend,
-    SystemdBackend,
-    TaskSchedulerBackend,
-)
+from .platforms import create_platform
 
 
 class Service:
@@ -22,40 +15,30 @@ class Service:
         if any(ord(character) < 32 for text in [description, *command] for character in text):
             raise ValueError("A service command and description cannot contain control characters")
         "".join([description, *command]).encode()  # Rejects text that no system can store.
-        self._backend = _create_backend(ServiceDefinition(name, list(command), description or name))
+        self._platform = create_platform(ServiceDefinition(name, list(command), description or name))
 
     def status(self) -> ServiceStatus:
-        return self._backend.status()
+        return self._platform.status()
 
     def register(self) -> bool:
         status = self.status()
         if status is ServiceStatus.REGISTERED:
-            self._backend.start()
+            self._platform.start()
             return False
         try:
-            self._backend.install()
+            self._platform.install()
         except ServiceError:
             if status is ServiceStatus.NOT_REGISTERED:
                 with suppress(ServiceError):
-                    self._backend.remove()
+                    self._platform.remove()
             raise
         return True
 
     def stop(self) -> None:
-        self._backend.stop()
+        self._platform.stop()
 
     def unregister(self) -> bool:
         registered = self.status() is not ServiceStatus.NOT_REGISTERED
         # The program can still run after its entry was deleted by hand.
-        self._backend.remove()
+        self._platform.remove()
         return registered
-
-
-def _create_backend(definition: ServiceDefinition) -> BaseBackend:
-    if sys.platform == "win32":
-        return TaskSchedulerBackend(definition, Path(sys.executable))
-    if sys.platform == "darwin":
-        return LaunchdBackend(definition, Path.home(), os.getuid())
-    if sys.platform == "linux":
-        return SystemdBackend(definition, Path.home() / ".config")
-    raise ServiceError(f"Services are not supported on {sys.platform}")

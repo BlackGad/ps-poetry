@@ -1,9 +1,9 @@
 import subprocess
-from unittest.mock import MagicMock
 
 import pytest
+from win32process import CREATE_NO_WINDOW
 
-from ps.service.backends.task_scheduler import _supervisor
+from ps.service.platforms.windows import _supervisor
 
 
 @pytest.mark.parametrize(
@@ -20,15 +20,17 @@ def test_restarts_crashes_until_clean_exit_or_limit(
 ) -> None:
     now = 0
     codes = iter(exit_codes)
-    sleep = MagicMock()
+    delays: list[float] = []
 
-    def run(args: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+    def run(args: list[str], **options: object) -> subprocess.CompletedProcess[str]:
         nonlocal now
+        assert args == ["app"]
+        assert options["creationflags"] == CREATE_NO_WINDOW
         now += run_seconds
         return subprocess.CompletedProcess(args, next(codes))
 
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(_supervisor, "monotonic", lambda: now)
-    monkeypatch.setattr(_supervisor, "sleep", sleep)
-    assert _supervisor.supervise(["app"]) == result
-    assert sleep.call_count == restarts
+    monkeypatch.setattr(_supervisor, "sleep", delays.append)
+    assert _supervisor.Supervisor(["app"]).run() == result
+    assert delays == [2] * restarts
