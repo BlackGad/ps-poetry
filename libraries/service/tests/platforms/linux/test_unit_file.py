@@ -31,3 +31,8 @@ def test_unit_records_command_and_login_link(tmp_path: Path, monkeypatch: pytest
     assert unit.status() is ServiceStatus.OUTDATED
     link.symlink_to(tmp_path / "other.service")
     assert unit.status() is ServiceStatus.OUTDATED
+    link.unlink()
+    link.write_text("copied unit", encoding="utf-8")
+    assert unit.status() is ServiceStatus.OUTDATED
+    unit.write()
+    assert unit.status() is ServiceStatus.REGISTERED

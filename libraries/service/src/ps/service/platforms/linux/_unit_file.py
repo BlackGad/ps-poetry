@@ -1,4 +1,5 @@
 import json
+from errno import EINVAL
 from pathlib import Path
 
 from ..._definition import ServiceDefinition, ServiceError, ServiceStatus
@@ -41,6 +42,8 @@ class UnitFile:
         except FileNotFoundError:
             return False
         except OSError as error:
+            if error.errno == EINVAL:  # An ordinary file took the place of the link.
+                return False
             raise ServiceError(f"Cannot read {self._login_link.path}") from error
 
     def _content(self) -> bytes:
