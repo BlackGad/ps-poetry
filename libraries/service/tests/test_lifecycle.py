@@ -32,10 +32,12 @@ def started(log: Path) -> list[int]:
 
 
 @pytest.mark.skipif(
-    os.environ.get("PS_SERVICE_LIFECYCLE") != "1" or os.environ.get("GITHUB_ACTIONS") != "true",
+    os.environ.get("GITHUB_ACTIONS") != "true",
     reason="registers a real service, so it runs only on hosted machines",
 )
-def test_real_service_lifecycle(tmp_path: Path) -> None:
+def test_real_service_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if sys.platform == "linux":
+        monkeypatch.setenv("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
     folder = tmp_path / "Mon café & co"
     folder.mkdir()
     program, log = folder / "app.py", folder / "started.log"
