@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 import pywintypes
+import win32event
 import win32job
 import winerror
 from win32com import client
@@ -28,6 +29,9 @@ def test_stopping_ends_processes_on_both_sides_of_stopping_task(tmp_path: Path, 
             raise pywintypes.error(winerror.ERROR_FILE_NOT_FOUND, "OpenJobObject", "not found")
         return handle
 
+    def open_stop_event(_access: int, _inherit: bool, _name: str) -> None:
+        raise pywintypes.error(winerror.ERROR_FILE_NOT_FOUND, "OpenEvent", "legacy supervisor has no stop event")
+
     def stop_task(_: int) -> None:
         assert not alive
         alive.append(pending_restart.pop())
@@ -39,6 +43,7 @@ def test_stopping_ends_processes_on_both_sides_of_stopping_task(tmp_path: Path, 
 
     monkeypatch.setattr(client, "Dispatch", lambda _: scheduler)
     monkeypatch.setattr(win32job, "OpenJobObject", open_job)
+    monkeypatch.setattr(win32event, "OpenEvent", open_stop_event)
     monkeypatch.setattr(win32job, "TerminateJobObject", lambda *_: alive.clear())
     monkeypatch.setattr(win32job, "QueryInformationJobObject", lambda *_: {"ActiveProcesses": len(alive)})
     task.Stop.side_effect = stop_task

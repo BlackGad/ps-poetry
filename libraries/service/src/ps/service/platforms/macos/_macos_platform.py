@@ -19,11 +19,11 @@ class MacOSPlatform:
         self._target = f"{self._domain}/{definition.name}"
 
     def status(self) -> ServiceStatus:
+        self._require_session()
         return self._agent.status()
 
     def install(self) -> None:
-        if self._launchctl.run("print", self._domain) != 0:
-            raise ServiceError("Services need a macOS desktop login session")
+        self._require_session()
         self.stop()
         self._agent.write()
         self.start()
@@ -51,3 +51,7 @@ class MacOSPlatform:
         # Remove the agent first so a failed stop leaves nothing to start at login.
         self._agent.remove()
         self.stop()
+
+    def _require_session(self) -> None:
+        if self._launchctl.run("print", self._domain) != 0:
+            raise ServiceError("Services need a macOS desktop login session")
