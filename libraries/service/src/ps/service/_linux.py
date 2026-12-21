@@ -1,16 +1,11 @@
 import json
 from pathlib import Path
 
-from ._definition import (
-    ServiceBackend,
-    ServiceDefinition,
-    ServiceError,
-    ServiceStatus,
-)
+from ._definition import ServiceDefinition, ServiceError, ServiceStatus
 from ._tool import Tool, replace_file, run_tool
 
 
-class SystemdBackend(ServiceBackend):
+class SystemdBackend:
     def __init__(self, definition: ServiceDefinition, config: Path, tool: Tool = run_tool) -> None:
         self._definition = definition
         self._path = config / "systemd" / "user" / f"{definition.name}.service"

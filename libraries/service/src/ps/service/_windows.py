@@ -5,12 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from ._definition import (
-    ServiceBackend,
-    ServiceDefinition,
-    ServiceError,
-    ServiceStatus,
-)
+from ._definition import ServiceDefinition, ServiceError, ServiceStatus
 from ._job import end_job
 from ._tool import Tool, run_tool
 
@@ -64,7 +59,7 @@ if ($null -ne $task) { $folder.DeleteTask($name, 0) }
 """
 
 
-class TaskSchedulerBackend(ServiceBackend):
+class TaskSchedulerBackend:
     def __init__(self, definition: ServiceDefinition, python: Path, tool: Tool = run_tool) -> None:
         if any(marker in text for text in [str(python), *definition.command] for marker in ("%", "$(")):
             raise ValueError("Task Scheduler expands % and $( in a command, so they cannot be used")

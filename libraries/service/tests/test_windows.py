@@ -75,6 +75,13 @@ def test_stop_reports_processes_that_remain(monkeypatch: pytest.MonkeyPatch, bac
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="requires Windows job objects")
+def test_only_a_missing_job_counts_as_ended() -> None:
+    assert _job.end_job(uuid4().hex)
+    with pytest.raises(OSError):
+        _job.end_job("name\\that\\cannot\\be\\opened")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="requires Windows job objects")
 def test_ending_the_job_ends_supervisor_program_and_children(tmp_path: Path) -> None:
     name = f"ps-service-test-{uuid4().hex}"
     beat = tmp_path / "beat"

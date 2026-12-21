@@ -1,18 +1,13 @@
 import plistlib
 from pathlib import Path
 
-from ._definition import (
-    ServiceBackend,
-    ServiceDefinition,
-    ServiceError,
-    ServiceStatus,
-)
+from ._definition import ServiceDefinition, ServiceError, ServiceStatus
 from ._tool import Tool, replace_file, run_tool
 
 SERVICE_NOT_FOUND = 113
 
 
-class LaunchdBackend(ServiceBackend):
+class LaunchdBackend:
     def __init__(self, definition: ServiceDefinition, home: Path, uid: int, tool: Tool = run_tool) -> None:
         self._definition = definition
         self._path = home / "Library" / "LaunchAgents" / f"{definition.name}.plist"

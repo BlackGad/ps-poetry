@@ -7,6 +7,8 @@ TERMINATE_AND_QUERY = 0x0008 | 0x0004
 KILL_ON_JOB_CLOSE = 0x2000
 BASIC_ACCOUNTING = 1
 EXTENDED_LIMITS = 9
+FILE_NOT_FOUND = 2
+EXIT_SECONDS = 5
 
 
 class _Accounting(ctypes.Structure):
@@ -50,14 +52,14 @@ if sys.platform == "win32":
         _check(_kernel.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits)))
         _check(_kernel.AssignProcessToJobObject(job, wintypes.HANDLE(_kernel.GetCurrentProcess())))
 
-    def end_job(service: str, timeout: float = 5) -> bool:
+    def end_job(service: str) -> bool:
         handle = _kernel.OpenJobObjectW(TERMINATE_AND_QUERY, False, _job_name(service))
-        if not handle:
+        if not handle and ctypes.get_last_error() == FILE_NOT_FOUND:
             return True
-        job = wintypes.HANDLE(handle)
+        job = wintypes.HANDLE(_check(handle))
         try:
             _check(_kernel.TerminateJobObject(job, 1))
-            deadline = monotonic() + timeout
+            deadline = monotonic() + EXIT_SECONDS
             accounting = _Accounting()
             while True:
                 _check(_kernel.QueryInformationJobObject(job, BASIC_ACCOUNTING, ctypes.byref(accounting), ctypes.sizeof(accounting), None))
@@ -74,5 +76,5 @@ else:
     def join_job(service: str) -> None:
         raise OSError(f"Cannot supervise {service} on {sys.platform}")
 
-    def end_job(service: str, timeout: float = 5) -> bool:
-        raise OSError(f"Cannot stop {service} within {timeout} seconds on {sys.platform}")
+    def end_job(service: str) -> bool:
+        raise OSError(f"Cannot stop {service} on {sys.platform}")
