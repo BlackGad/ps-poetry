@@ -85,7 +85,7 @@ def test_stop_accepts_a_unit_that_is_not_loaded(tool: MagicMock, backend: System
     backend.stop()
 
 
-def test_interrupted_replacement_runs_the_new_command_on_retry(tmp_path: Path, tool: MagicMock, backend: SystemdBackend) -> None:
+def test_retry_reloads_before_starting_after_a_failed_reload(tmp_path: Path, tool: MagicMock, backend: SystemdBackend) -> None:
     backend.install()
     changed = SystemdBackend(ServiceDefinition("my-app", ["/opt/other"], "My app"), tmp_path, tool)
     tool.side_effect = lambda args, _: int(args[2] == "daemon-reload")

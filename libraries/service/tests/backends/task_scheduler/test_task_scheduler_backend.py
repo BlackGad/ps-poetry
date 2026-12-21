@@ -47,6 +47,10 @@ def test_install_stops_registers_and_starts(tool: MagicMock, backend: TaskSchedu
     assert "$task.Stop(0)" in script(tool, 0)
     assert "$folder.RegisterTask($name" in script(tool, 1)
     assert "$task.Run($null)" in script(tool, 2)
+
+
+def test_stored_task_holds_the_command_and_the_mark_that_status_looks_for(tool: MagicMock, backend: TaskSchedulerBackend) -> None:
+    backend.install()
     xml = base64.b64decode(tool.call_args_list[1].args[1]).decode()
     task = ElementTree.fromstring(xml)  # noqa: S314
     space = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}

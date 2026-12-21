@@ -10,8 +10,8 @@ from .._tool import Tool, run_tool
 from ._job import end_job
 from ._scripts import (
     DELETE,
-    DIFFERENT,
-    NOT_FOUND,
+    NOT_REGISTERED,
+    OUTDATED,
     REGISTER,
     START,
     STATUS,
@@ -31,9 +31,9 @@ class TaskSchedulerBackend(BaseBackend):
 
     def status(self) -> ServiceStatus:
         exit_code = self._run_script(STATUS.replace("__DIGEST__", self._digest()))
-        if exit_code == NOT_FOUND:
+        if exit_code == NOT_REGISTERED:
             return ServiceStatus.NOT_REGISTERED
-        if exit_code == DIFFERENT:
+        if exit_code == OUTDATED:
             return ServiceStatus.OUTDATED
         self._require("read", exit_code)
         return ServiceStatus.REGISTERED
@@ -69,9 +69,12 @@ class TaskSchedulerBackend(BaseBackend):
         return self._tool(powershell_command(self._definition.name, script), base64.b64encode(task.encode()).decode("ascii"))
 
     def _digest(self) -> str:
+        # Task Scheduler rewrites the XML it stores, so the description carries this mark to compare instead.
+        # Most changes made by hand in Task Scheduler keep the mark, so they are not noticed.
         return sha256(self._task("").encode()).hexdigest()[:12]
 
     def _task(self, digest: str) -> str:
+        # RestartOnFailure covers a supervisor that could not start. The supervisor handles crashes of the program.
         arguments = subprocess.list2cmdline(["-m", f"{__package__}._supervisor", self._definition.name, *self._definition.command])
         return f"""<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>{escape(self._definition.description)} ({digest})</Description></RegistrationInfo>

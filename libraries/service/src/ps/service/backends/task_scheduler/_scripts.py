@@ -2,8 +2,8 @@ import base64
 import os
 from pathlib import Path
 
-NOT_FOUND = 3
-DIFFERENT = 5
+NOT_REGISTERED = 3
+OUTDATED = 5
 
 # The COM interface gives stable error codes. The output of schtasks.exe is localized.
 SCRIPT_START = r"""
@@ -25,9 +25,9 @@ catch { if ((Get-HResult $_) -ne -2147024894) { throw } }
 """
 SCRIPT_END = "\n} catch { exit (Get-HResult $_) }"
 
-STATUS = """
-if ($null -eq $task) { exit 3 }
-if (-not $task.Enabled -or -not $task.Definition.RegistrationInfo.Description.EndsWith('(__DIGEST__)')) { exit 5 }
+STATUS = f"""
+if ($null -eq $task) {{ exit {NOT_REGISTERED} }}
+if (-not $task.Enabled -or -not $task.Definition.RegistrationInfo.Description.EndsWith('(__DIGEST__)')) {{ exit {OUTDATED} }}
 """
 REGISTER = """
 $xml = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd()))

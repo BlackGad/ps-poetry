@@ -10,7 +10,7 @@ RESTART_SECONDS = 2
 
 
 def supervise(command: list[str]) -> int:
-    # Task Scheduler does not restart a program that crashed, so this windowless parent does.
+    # Task Scheduler only retries a task that could not start. This windowless parent restarts a program that crashed.
     short_runs = 0
     while True:
         started = monotonic()
