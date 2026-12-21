@@ -213,26 +213,64 @@ di.register(Session, Lifetime.SCOPED).factory(open_session)
 
 An error that ends the scope is raised at the `yield`, as in `contextlib.contextmanager`, so use `try`/`finally` for code that must always run. The error always leaves the scope. Asynchronous generators are not supported.
 
-# FastAPI
+# Using with FastAPI
 
-Install the `fastapi` extra: `pip install ps-dependency-injection[fastapi]`.
-
-`DIScopeMiddleware` opens one scope for each HTTP request or WebSocket connection and closes it after the response is sent. `inject` hands a route its services from that scope. A service is created only when a route asks for it.
+The library does not depend on FastAPI. To use both, keep two small pieces in your application: a middleware that opens a scope for each request, and a function that hands services from that scope to a route.
 
 ```python
-from ps.di.fastapi import DIScopeMiddleware, inject
+from typing import Any
+
+from fastapi import Depends
+from fastapi.requests import HTTPConnection
+from ps.di import DI
+
+
+class DIScopeMiddleware:
+    def __init__(self, app: Any, di: DI) -> None:
+        self._app = app
+        self._di = di
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self._app(scope, receive, send)
+            return
+        async with self._di.scope_async() as container:
+            scope["di"] = container
+            await self._app(scope, receive, send)
+
+
+def inject(key: Any) -> Any:
+    def resolve(connection: HTTPConnection) -> Any:
+        return connection.scope["di"].require(key)
+
+    return Depends(resolve)
+```
+
+Register the services once, add the middleware, and name the services a route needs:
+
+```python
+from typing import Annotated
+
+from fastapi import FastAPI
+from ps.di import DI, Lifetime
+
+di = DI()
+di.register(Session, Lifetime.SCOPED).factory(open_session)
+di.register(UserRepository, Lifetime.TRANSIENT).implementation(UserRepository)
 
 app = FastAPI()
 app.add_middleware(DIScopeMiddleware, di=di)
 
+
 @app.get("/users/{user_id}")
-def get_user(user_id: int, users: Annotated[UserRepository, inject(UserRepository)]) -> User:
+def get_user(user_id: int, users: Annotated[UserRepository, inject(UserRepository)]) -> str:
     return users.get(user_id)
 ```
 
-`inject(Callable[[], T])` gives the route a [lazy factory](#lazy-parameters).
-
-[View full example](https://github.com/BlackGad/ps-poetry/blob/main/examples/ps-dependency-injection/fastapi_example.py)
+* The scope opens when the request arrives and closes after the response is sent, also for a streamed response.
+* A `SCOPED` service is created once per request, and only when something in that request needs it.
+* A `SINGLETON` is shared by all requests.
+* `inject(Callable[[], T])` gives the route a [lazy factory](#lazy-parameters).
 
 # Thread Safety
 

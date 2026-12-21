@@ -20,9 +20,6 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 
-[project.optional-dependencies]
-fastapi = ["fastapi>=0.115"]
-
 [project.urls]
 Homepage   = "https://github.com/BlackGad/ps-poetry"
 Repository = "https://github.com/BlackGad/ps-poetry"
@@ -31,9 +28,6 @@ Examples   = "https://github.com/BlackGad/ps-poetry-examples"
 
 [tool.poetry]
 packages = [ { include = "ps/di", from = "src" } ]
-
-[tool.poetry.group.dev.dependencies]
-fastapi = ">=0.115"
 
 [tool.ps-plugin]
 host-project = "../.."
