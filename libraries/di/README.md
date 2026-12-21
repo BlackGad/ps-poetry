@@ -39,7 +39,7 @@ repo = di.resolve(UserRepository)
 
 The `register` method accepts a type (or string key), an optional `Lifetime`, and an optional `Priority`. It returns a `Binding` object that configures how the service is created.
 
-* `.factory(callable, *args, **kwargs)` — Registers a callable that produces the service. Typed parameters not covered by explicit arguments are resolved from the container at registration time, using the same injection rules as `satisfy`. Explicit positional and keyword arguments take precedence over container resolution.
+* `.factory(callable, *args, **kwargs)` — Registers a callable that produces the service. Typed parameters not covered by explicit arguments are resolved from the container when the service is created, using the same injection rules as `satisfy`, so the order of registrations does not matter. Explicit positional and keyword arguments take precedence over container resolution. A callable that uses `yield` registers a [resource](#resources).
 * `.implementation(cls)` — Registers a class whose constructor is invoked via `spawn`, allowing the container to inject known dependencies automatically.
 
 ```python
@@ -57,7 +57,10 @@ di.register(UserRepository, Lifetime.TRANSIENT).implementation(UserRepository)
 `Lifetime` values:
 
 * `SINGLETON` — The factory is called once; all subsequent resolves return the same instance. This is the default.
-* `TRANSIENT` — The factory is called on every resolve, producing a new instance each time.
+* `TRANSIENT` — The factory is called on every resolve, producing a new instance each time. Its dependencies come from the container or scope that was asked.
+* `SCOPED` — The factory is called once per [scope](#scopes). Resolving from the root container treats the root as its own scope.
+
+A singleton is always created by the container it is registered in, so it never holds an instance from a shorter-lived scope of another caller.
 
 # Resolve Services
 
@@ -68,7 +71,9 @@ service = di.resolve(Logger)          # Logger | None
 all_loggers = di.resolve_many(Logger) # list[Logger]
 ```
 
-`resolve` returns `None` when no registration exists for the requested type. `resolve_many` returns an empty list in that case.
+`resolve` returns `None` when no registration exists for the requested type. `resolve_many` returns an empty list in that case. Use `require` to get a `ValueError` instead of `None`.
+
+When services need each other in a circle, resolving raises `CircularDependencyError` with the path, for example `Left -> Right -> Left`. A [lazy parameter](#lazy-parameters) breaks such a circle.
 
 Both methods also accept a string type name instead of a class:
 
@@ -104,7 +109,8 @@ primary = di.resolve(NotificationService)  # sms (HIGH wins)
 
 * A parameter typed as `DI` or a subclass of `DI` receives the container itself.
 * A parameter typed as `List[T]` receives the result of `resolve_many(T)`.
-* A parameter typed as `Optional[T]` receives the result of `resolve(T)`, falling back to the default value when nothing is registered.
+* A parameter typed as `Callable[[], T]` receives a [lazy factory](#lazy-parameters) for `T`.
+* A parameter typed as `Optional[T]` or `T | None` receives the result of `resolve(T)`, falling back to the default value when nothing is registered.
 * Any other typed parameter receives the result of `resolve(T)`. If `resolve` returns `None` and no default exists, `spawn` raises `ValueError`.
 * A parameter **without a type annotation** is resolved by name: the parameter name is normalized (case-folded with underscores removed) and matched against the `__name__` of registered types using the same normalization. For example, a parameter named `application` matches a registered `Application` type, and `event_dispatcher` matches `EventDispatcher`.
 
@@ -119,6 +125,22 @@ di.register(Logger).factory(Logger, "app")
 repo = di.spawn(UserRepository)                       # Logger injected from container
 repo = di.spawn(UserRepository, logger=custom_logger)  # explicit override
 ```
+
+# Lazy Parameters
+
+A parameter typed as `Callable[[], T]` receives a function that resolves `T` when it is called. Nothing is created before that, and the lifetime of `T` still applies.
+
+```python
+class ReportJob:
+    def __init__(self, mailer: Callable[[], Mailer]) -> None:
+        self._mailer = mailer
+
+    def run(self, failed: bool) -> None:
+        if failed:
+            self._mailer().send("Report failed")  # Mailer is created here
+```
+
+`T` must be registered when the object is created; otherwise the parameter uses its default or raises `ValueError`. A registration for the exact callable type takes precedence.
 
 # Satisfy Functions
 
@@ -171,6 +193,46 @@ with di.scope() as request_scope:
 The root container supports the same context manager protocol. Exiting a `with di:` block clears all registrations and releases every singleton instance held by the container.
 
 Scopes can be nested arbitrarily. Each level sees its own registrations plus all ancestor registrations, with closer scopes taking precedence.
+
+Use `async with di.scope_async() as scope` in asynchronous code. It closes the scope in a worker thread, so a slow close does not block the event loop.
+
+# Resources
+
+A factory that uses `yield` registers a resource. The code after `yield` runs when the container or scope that created the instance exits. Resources close in reverse order of creation, and only those that were created.
+
+```python
+def open_session(settings: Settings) -> Iterator[Session]:
+    session = Session(settings.url)
+    try:
+        yield session
+    finally:
+        session.close()
+
+di.register(Session, Lifetime.SCOPED).factory(open_session)
+```
+
+An error that ends the scope is raised at the `yield`, as in `contextlib.contextmanager`, so use `try`/`finally` for code that must always run. The error always leaves the scope. Asynchronous generators are not supported.
+
+# FastAPI
+
+Install the `fastapi` extra: `pip install ps-dependency-injection[fastapi]`.
+
+`DIScopeMiddleware` opens one scope for each HTTP request or WebSocket connection and closes it after the response is sent. `inject` hands a route its services from that scope. A service is created only when a route asks for it.
+
+```python
+from ps.di.fastapi import DIScopeMiddleware, inject
+
+app = FastAPI()
+app.add_middleware(DIScopeMiddleware, di=di)
+
+@app.get("/users/{user_id}")
+def get_user(user_id: int, users: Annotated[UserRepository, inject(UserRepository)]) -> User:
+    return users.get(user_id)
+```
+
+`inject(Callable[[], T])` gives the route a [lazy factory](#lazy-parameters).
+
+[View full example](https://github.com/BlackGad/ps-poetry/blob/main/examples/ps-dependency-injection/fastapi_example.py)
 
 # Thread Safety
 

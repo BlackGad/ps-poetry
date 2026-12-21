@@ -20,6 +20,9 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 
+[project.optional-dependencies]
+fastapi = ["fastapi>=0.115"]
+
 [project.urls]
 Homepage   = "https://github.com/BlackGad/ps-poetry"
 Repository = "https://github.com/BlackGad/ps-poetry"
