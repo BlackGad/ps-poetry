@@ -29,6 +29,7 @@ The workspace is a monorepo containing the ps-poetry Poetry plugin and its compo
 * **`libraries/version/`** — Version parsing library (`ps-version`)
 * **`libraries/token_expressions/`** — Token expression library (`ps-token-expressions`)
 * **`libraries/di/`** — Dependency injection library (`ps-dependency-injection`)
+* **`libraries/service/`** — Background service library (`ps-service`)
 * **`libraries/<name>/src/`** — Library source code
 * **`libraries/<name>/tests/`** — Library unit tests
 * **`experiments/`** — Experimental usage scripts (do not modify)
