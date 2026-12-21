@@ -40,8 +40,9 @@ class LaunchdBackend:
             raise ServiceError(f"launchd could not stop {self._definition.name}")
 
     def remove(self) -> None:
-        self.stop()
+        # The file goes first, so a failed stop cannot leave an entry for the next login.
         remove_file(self._path)
+        self.stop()
 
     def _load(self) -> None:
         self._require("enable", self._target)

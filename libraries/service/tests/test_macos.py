@@ -56,7 +56,9 @@ def test_stop_accepts_agent_that_is_not_loaded(tool: MagicMock, backend: Launchd
         backend.stop()
 
 
-def test_remove_deletes_agent(backend: LaunchdBackend) -> None:
+def test_remove_deletes_agent_even_if_stop_fails(tool: MagicMock, backend: LaunchdBackend) -> None:
     backend.install()
-    backend.remove()
+    tool.return_value = 1
+    with pytest.raises(ServiceError, match="could not stop"):
+        backend.remove()
     assert backend.status() is ServiceStatus.NOT_REGISTERED

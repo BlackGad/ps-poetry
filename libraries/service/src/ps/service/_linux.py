@@ -11,6 +11,8 @@ class SystemdBackend:
     def __init__(self, definition: ServiceDefinition, config: Path, tool: Tool = run_tool) -> None:
         self._definition = definition
         self._path = config / "systemd" / "user" / f"{definition.name}.service"
+        # This link is all that "systemctl enable" makes.
+        self._login_link = self._path.parent / "default.target.wants" / self._path.name
         self._tool = tool
 
     def status(self) -> ServiceStatus:
@@ -18,7 +20,7 @@ class SystemdBackend:
             raise ServiceError("Services need a systemd user session")
         if not self._path.is_file():
             return ServiceStatus.NOT_REGISTERED
-        if self._path.read_bytes() == self._unit() and self._call("is-enabled", self._path.name) == 0:
+        if self._path.read_bytes() == self._unit() and self._login_link.is_symlink():
             return ServiceStatus.REGISTERED
         return ServiceStatus.OUTDATED
 
@@ -40,10 +42,10 @@ class SystemdBackend:
             raise ServiceError(f"systemd could not stop {self._definition.name}")
 
     def remove(self) -> None:
-        self.stop()
-        # "systemctl disable" needs the unit file, which can already be gone. This link is all that "enable" made.
-        remove_file(self._path.parent / "default.target.wants" / self._path.name)
+        # The files go first, so a failed stop cannot leave an entry for the next login.
+        remove_file(self._login_link)
         remove_file(self._path)
+        self.stop()
         self._require("daemon-reload")
         self._call("reset-failed", self._path.name)
 

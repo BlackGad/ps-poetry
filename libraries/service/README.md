@@ -51,7 +51,7 @@ An invalid name or command raises `ValueError`. On Windows, this includes a comm
 
 `unregister()` stops the program and removes the entry. It returns `False` when there was no entry. A program that still runs after its entry was deleted by hand is stopped too.
 
-All methods raise `ServiceError` when the system tool is unavailable or refuses the request. When a first registration fails, the library tries to remove the incomplete entry.
+All methods raise `ServiceError` when the system tool is unavailable or refuses the request. When a first registration fails, the library tries to remove the incomplete entry. After an error, the same call can be repeated and completes what is missing. Until then, the program can be stopped or still running.
 
 # Check the Status
 

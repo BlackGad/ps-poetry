@@ -16,8 +16,10 @@ def test_missing_tool_is_a_service_error(tmp_path: Path) -> None:
 def test_file_errors_are_service_errors_and_leave_no_temporary_file(tmp_path: Path) -> None:
     folder = tmp_path / "entry"
     folder.mkdir()
+    neighbour = tmp_path / "entry.tmp"
+    neighbour.touch()
     with pytest.raises(ServiceError, match="Cannot write"):
         replace_file(folder, b"new")
     with pytest.raises(ServiceError, match="Cannot remove"):
         remove_file(folder)
-    assert list(tmp_path.iterdir()) == [folder]
+    assert sorted(tmp_path.iterdir()) == [folder, neighbour]
