@@ -14,8 +14,6 @@ class _CreationPath(threading.local):
 
 
 _creation_path = _CreationPath()
-_lock_waits = threading.Lock()
-_waiting_threads: dict[int, "_Registration"] = {}
 
 
 class _Registration[T]:
@@ -27,64 +25,34 @@ class _Registration[T]:
         self.owner = owner
         self.instance: Optional[T] = None
         self._lock_singleton_creation = threading.Lock()
-        self._creating_thread: Optional[int] = None
 
     def resolve(self, container: Any) -> T:
         match self.lifetime:
             case Lifetime.SINGLETON:
                 if self.instance is None:
-                    self._create_singleton()
-                return self.instance  # type: ignore[return-value]
-            case Lifetime.SCOPED:
-                return container._scoped_registration(self).resolve(container)
+                    self._refuse_circle()
+                    with self._lock_singleton_creation:
+                        if self.instance is None:
+                            self.instance = self._create(self.owner)
+                return self.instance
             case Lifetime.TRANSIENT:
+                self._refuse_circle()
                 return self._create(container)
             case _:
                 raise ValueError("Unknown lifetime for registration.")
 
-    def bind(self, container: Any) -> "_Registration[T]":
-        return _Registration(self.name, Lifetime.SINGLETON, self.priority, self.factory, container)
-
-    def _create_singleton(self) -> None:
-        thread = threading.get_ident()
-        with _lock_waits:
-            if self._waits_for(thread):
-                raise self._circle()
-            _waiting_threads[thread] = self
-        try:
-            self._lock_singleton_creation.acquire()
-        finally:
-            with _lock_waits:
-                del _waiting_threads[thread]
-        try:
-            self._creating_thread = thread
-            if self.instance is None:
-                self.instance = self._create(self.owner)
-        finally:
-            self._creating_thread = None
-            self._lock_singleton_creation.release()
-
-    def _create(self, container: Any) -> T:
+    def _refuse_circle(self) -> None:
         path = _creation_path.registrations
         if self in path:
-            raise self._circle()
-        path.append(self)
+            names = [registration.name for registration in [*path, self]]
+            raise CircularDependencyError(f"Circular dependency: {' -> '.join(names)}")
+
+    def _create(self, container: Any) -> T:
+        _creation_path.registrations.append(self)
         try:
             return self.factory(container)
         finally:
-            path.pop()
-
-    def _waits_for(self, thread: int) -> bool:
-        registration: Optional[_Registration] = self
-        while registration is not None and registration._creating_thread is not None:
-            if registration._creating_thread == thread:
-                return True
-            registration = _waiting_threads.get(registration._creating_thread)
-        return False
-
-    def _circle(self) -> CircularDependencyError:
-        names = [registration.name for registration in _creation_path.registrations]
-        return CircularDependencyError(f"Circular dependency: {' -> '.join([*names, self.name])}")
+            _creation_path.registrations.pop()
 
 
 class _Registrations:

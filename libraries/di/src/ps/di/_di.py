@@ -74,7 +74,6 @@ class DI:
         self._lock_registry_access = threading.Lock()
         self._signature_cache: dict[Any, inspect.Signature] = {}
         self._type_name_cache: dict[str, Type] = {}
-        self._scoped_registrations: dict[_Registration, _Registration] = {}
         self._resources = ExitStack()
 
     def __enter__(self) -> Self:
@@ -83,7 +82,6 @@ class DI:
     def __exit__(self, exc_type: Optional[Type[BaseException]], exc: Optional[BaseException], traceback: Optional[TracebackType]) -> None:
         with self._lock_registry_access:
             self._registry.clear()
-            self._scoped_registrations.clear()
         self._signature_cache.clear()
         self._type_name_cache.clear()
         self._resources.__exit__(exc_type, exc, traceback)
@@ -150,12 +148,6 @@ class DI:
         with self._lock_registry_access:
             registrations = self._registry.get(cls)
         return registrations.all() if registrations is not None else []
-
-    def _scoped_registration(self, registration: _Registration[T]) -> _Registration[T]:
-        with self._lock_registry_access:
-            if registration not in self._scoped_registrations:
-                self._scoped_registrations[registration] = registration.bind(self)
-            return self._scoped_registrations[registration]
 
     def _resolve_type(self, key: Type[T] | str) -> Type[T]:
         if isinstance(key, str):

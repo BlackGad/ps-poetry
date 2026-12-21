@@ -58,9 +58,8 @@ di.register(UserRepository, Lifetime.TRANSIENT).implementation(UserRepository)
 
 * `SINGLETON` — The factory is called once; all subsequent resolves return the same instance. This is the default.
 * `TRANSIENT` — The factory is called on every resolve, producing a new instance each time. Its dependencies come from the container or scope that was asked.
-* `SCOPED` — The factory is called once per [scope](#scopes). Resolving from the root container treats the root as its own scope.
 
-A singleton is always created by the container it is registered in, so it never holds an instance from a shorter-lived scope of another caller.
+A singleton belongs to the container it is registered in. Register it in a [scope](#scopes) to get one instance for that scope.
 
 # Resolve Services
 
@@ -208,7 +207,10 @@ def open_session(settings: Settings) -> Iterator[Session]:
     finally:
         session.close()
 
-di.register(Session, Lifetime.SCOPED).factory(open_session)
+with di.scope() as scope:
+    scope.register(Session).factory(open_session)
+    scope.require(Session)  # opened here
+# closed here
 ```
 
 An error that ends the scope is raised at the `yield`, as in `contextlib.contextmanager`, so use `try`/`finally` for code that must always run. The error always leaves the scope. Asynchronous generators are not supported.
@@ -218,7 +220,7 @@ An error that ends the scope is raised at the `yield`, as in `contextlib.context
 The library does not depend on FastAPI. To use both, keep two small pieces in your application: a middleware that opens a scope for each request, and a function that hands services from that scope to a route.
 
 ```python
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import Depends
 from fastapi.requests import HTTPConnection
@@ -226,15 +228,17 @@ from ps.di import DI
 
 
 class DIScopeMiddleware:
-    def __init__(self, app: Any, di: DI) -> None:
+    def __init__(self, app: Any, di: DI, register: Callable[[DI, HTTPConnection], None]) -> None:
         self._app = app
         self._di = di
+        self._register = register
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
         if scope["type"] not in ("http", "websocket"):
             await self._app(scope, receive, send)
             return
         async with self._di.scope_async() as container:
+            self._register(container, HTTPConnection(scope))
             scope["di"] = container
             await self._app(scope, receive, send)
 
@@ -246,7 +250,7 @@ def inject(key: Any) -> Any:
     return Depends(resolve)
 ```
 
-Register the services once, add the middleware, and name the services a route needs:
+Register shared services once in the container and the services of one request in its scope. A route names what it needs:
 
 ```python
 from typing import Annotated
@@ -255,11 +259,16 @@ from fastapi import FastAPI
 from ps.di import DI, Lifetime
 
 di = DI()
-di.register(Session, Lifetime.SCOPED).factory(open_session)
 di.register(UserRepository, Lifetime.TRANSIENT).implementation(UserRepository)
 
+
+def register_request(scope: DI, connection: HTTPConnection) -> None:
+    scope.register(Caller).factory(Caller, connection.headers.get("x-user", ""))
+    scope.register(Session).factory(open_session)
+
+
 app = FastAPI()
-app.add_middleware(DIScopeMiddleware, di=di)
+app.add_middleware(DIScopeMiddleware, di=di, register=register_request)
 
 
 @app.get("/users/{user_id}")
@@ -268,8 +277,9 @@ def get_user(user_id: int, users: Annotated[UserRepository, inject(UserRepositor
 ```
 
 * The scope opens when the request arrives and closes after the response is sent, also for a streamed response.
-* A `SCOPED` service is created once per request, and only when something in that request needs it.
-* A `SINGLETON` is shared by all requests.
+* A service registered in the scope is created once per request, and only when something in that request needs it.
+* A singleton registered in the container is shared by all requests.
+* A transient service such as `UserRepository` receives the `Session` of the request that asked for it.
 * `inject(Callable[[], T])` gives the route a [lazy factory](#lazy-parameters).
 
 # Thread Safety
