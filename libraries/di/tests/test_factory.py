@@ -109,27 +109,44 @@ def test_factory_injects_di_itself():
     assert result.container is di
 
 
-def test_factory_raises_when_required_param_cannot_be_resolved():
+def test_factory_raises_on_resolve_when_required_param_is_not_registered():
     di = DI()
+    di.register(DependentService).factory(DependentService)
 
     with pytest.raises(ValueError) as exc_info:
-        di.register(DependentService).factory(DependentService)
+        di.resolve(DependentService)
 
     assert "Cannot resolve required dependency" in str(exc_info.value)
 
 
-def test_factory_captures_dependencies_at_registration_time():
+def test_factory_creates_nothing_until_resolved():
     di = DI()
-    di.register(Service).factory(lambda: Service("original"))
+    created: List[str] = []
+
+    def create_service() -> Service:
+        created.append("service")
+        return Service("s")
 
     di.register(DependentService).factory(DependentService)
+    di.register(Service).factory(create_service)
+    assert created == []
 
+    di.resolve(DependentService)
+    di.resolve(DependentService)
+
+    assert created == ["service"]
+
+
+def test_factory_uses_registrations_present_at_first_resolve():
+    di = DI()
+    di.register(Service).factory(lambda: Service("original"))
+    di.register(DependentService).factory(DependentService)
     di.register(Service).factory(lambda: Service("updated"))
 
     result = di.resolve(DependentService)
 
     assert result is not None
-    assert result.service.name == "original"
+    assert result.service.name == "updated"
 
 
 def test_factory_mixed_explicit_and_di_resolved():

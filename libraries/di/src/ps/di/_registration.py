@@ -1,29 +1,58 @@
 import threading
-from typing import Callable, List, Optional
+from typing import Any, Callable, List, Optional
 
 from ._enums import Lifetime, Priority
 
 
+class CircularDependencyError(ValueError):
+    pass
+
+
+class _CreationPath(threading.local):
+    def __init__(self) -> None:
+        self.registrations: List[_Registration] = []
+
+
+_creation_path = _CreationPath()
+
+
 class _Registration[T]:
-    def __init__(self, lifetime: Lifetime, priority: Priority, factory: Callable[[], T]) -> None:
+    def __init__(self, name: str, lifetime: Lifetime, priority: Priority, factory: Callable[[Any], T], owner: Any) -> None:
+        self.name = name
         self.lifetime = lifetime
         self.priority = priority
         self.factory = factory
+        self.owner = owner
         self.instance: Optional[T] = None
         self._lock_singleton_creation = threading.Lock()
 
-    def resolve(self) -> T:
+    def resolve(self, container: Any) -> T:
         match self.lifetime:
             case Lifetime.SINGLETON:
                 if self.instance is None:
+                    self._refuse_circle()
                     with self._lock_singleton_creation:
                         if self.instance is None:
-                            self.instance = self.factory()
+                            self.instance = self._create(self.owner)
                 return self.instance
             case Lifetime.TRANSIENT:
-                return self.factory()
+                self._refuse_circle()
+                return self._create(container)
             case _:
                 raise ValueError("Unknown lifetime for registration.")
+
+    def _refuse_circle(self) -> None:
+        path = _creation_path.registrations
+        if self in path:
+            names = [registration.name for registration in [*path, self]]
+            raise CircularDependencyError(f"Circular dependency: {' -> '.join(names)}")
+
+    def _create(self, container: Any) -> T:
+        _creation_path.registrations.append(self)
+        try:
+            return self.factory(container)
+        finally:
+            _creation_path.registrations.pop()
 
 
 class _Registrations:
@@ -41,12 +70,10 @@ class _Registrations:
                 insert_pos = i + 1
             self._registrations.insert(insert_pos, registration)
 
-    def resolve_first(self) -> object:
+    def first(self) -> _Registration:
         with self._lock_registrations_access:
-            registration = self._registrations[0]
-        return registration.resolve()
+            return self._registrations[0]
 
-    def resolve_all(self) -> List:
+    def all(self) -> List[_Registration]:
         with self._lock_registrations_access:
-            registrations = list(self._registrations)
-        return [registration.resolve() for registration in registrations]
+            return list(self._registrations)
